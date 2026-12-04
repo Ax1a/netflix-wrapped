@@ -45,7 +45,7 @@ Posters come from a Cloudflare Pages Function (`functions/api/artwork.ts`) that 
 
 1. Sign in at [themoviedb.org](https://www.themoviedb.org), open **Settings → API**, and copy the **API Read Access Token** (the long token, not the short API key). [TMDB application authentication](https://developer.themoviedb.org/docs/authentication-application)
 2. **Locally:** copy `.dev.vars.example` to `.dev.vars` (git-ignored), paste the token after `TMDB_READ_ACCESS_TOKEN=`, stop `pnpm dev`, then run `pnpm preview:functions` and open http://localhost:8788. This builds the export and serves it together with the artwork and ratings endpoints.
-3. **On Cloudflare Pages:** add `TMDB_READ_ACCESS_TOKEN` as an encrypted variable under **Settings → Variables and Secrets** for Production (and Preview if you use it), then redeploy. Or run `npx wrangler pages secret put TMDB_READ_ACCESS_TOKEN --project-name <your-project>`.
+3. **On Cloudflare Pages:** add `TMDB_READ_ACCESS_TOKEN` as an encrypted variable under **Settings → Variables and Secrets** for Production (and Preview if you use it), then redeploy. Or run `npx wrangler pages secret put TMDB_READ_ACCESS_TOKEN --project-name wrapflix`.
 
 Posters and "no match" answers are cached on Cloudflare's network (7 days and 1 day), so a popular title reaches TMDB once per data centre instead of once per viewer. Browsers never cache them. To check it is working, open `/api/artwork`: it returns `{"available":true}` when the token is set.
 
@@ -57,13 +57,9 @@ Home shows how many seasons have been wrapped and posters saved, with Last hour,
 - **What is stored:** hourly totals per event and two-letter country code from Cloudflare's network. There are no IP addresses, cookies, titles or stats. Browsers sending Global Privacy Control or Do Not Track are skipped.
 - **Reads:** the public numbers are cached at the edge for 60 seconds, so busy pages make about one database read per minute per data centre.
 
-To turn it on:
+The `wrapflix-stats` database is bound as `STATS_DB` in `wrangler.jsonc`, so every `pnpm run deploy` attaches it. The table is created on first use, and `/api/stats` returns `"available":true` once the binding works. For a fork, create your own database with `npx wrangler d1 create <name>` and put its ID in `wrangler.jsonc`.
 
-1. Create the database: `npx wrangler d1 create wrapflix-stats` (or **Storage & Databases → D1** in the Cloudflare dashboard).
-2. In the Pages project, open **Settings → Bindings → Add → D1 database**, set the variable name to `STATS_DB` and pick `wrapflix-stats`, for Production (and Preview if you use it). Redeploy.
-3. The table is created on first use. Check `/api/stats`: it returns `"available":true` once the binding works.
-
-Locally, `pnpm preview:functions` binds a throwaway local D1 database, kept in `.wrangler/state`. Under `pnpm dev`, and before the binding exists, Home hides the ratings.
+Locally, `pnpm preview:functions` uses a throwaway local copy of the database, kept in `.wrangler/state`. Under `pnpm dev`, Home hides the ratings.
 
 The counter accepts writes only from the site's own pages, but a determined visitor could still inflate it. That is why the total is shown as a "+" figure.
 
@@ -78,8 +74,14 @@ Wrapflix uses Next.js App Router, TypeScript, and CSS Modules. A Web Worker pars
 | `pnpm lint` | Run ESLint |
 | `pnpm build` | Generate the static site in `out/` and its Cloudflare Pages `_headers` file |
 | `pnpm start` | Serve the production build locally on port 3000 |
+| `pnpm preview:functions` | Build and serve the site with its Cloudflare functions on port 8788 |
+| `pnpm run deploy` | Build and deploy to the `wrapflix` Cloudflare Pages project (production) |
 
-For a production preview, stop the development server before running `pnpm build` and `pnpm start`. On Cloudflare Pages, use `pnpm build` as the build command and `out` as the output directory.
+For a production preview, stop the development server before running `pnpm build` and `pnpm start`.
+
+### Deploying
+
+The site runs on Cloudflare Pages as the `wrapflix` project (https://wrapflix.pages.dev). Sign in once with `npx wrangler login`, then run `pnpm run deploy` from `main`. Project settings and bindings live in `wrangler.jsonc`; secrets such as the TMDB token are set with `npx wrangler pages secret put TMDB_READ_ACCESS_TOKEN --project-name wrapflix`.
 
 Font licenses and credits for the original artwork, soundtrack, and sample history are listed in the [asset manifest](public/licenses/ASSETS.txt).
 
