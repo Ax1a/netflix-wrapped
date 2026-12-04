@@ -16,6 +16,9 @@ export default function PrivacyPage() {
           <h2>What happens to your history</h2>
           <ul className={styles.steps}>
             <li>Your browser reads the CSV, generates the recap and keeps your file, profile names, viewing dates and file fingerprints on your device.</li>
+            <li>
+              Finishing a season adds one to a public counter with no details about you or your history. See <a href="#ratings">the ratings counter</a>.
+            </li>
             <li>Movie and TV artwork is off by default. If you enable it in Episodes, Wrapflix sends only the titles used for artwork to its host and TMDB. The host keeps a shared copy of each poster for up to seven days, stored by title alone with nothing that identifies you. The setting lasts for the current tab session.</li>
             <li>A background worker counts the CSV rows and releases them when your recap is ready.</li>
           </ul>
@@ -42,6 +45,22 @@ export default function PrivacyPage() {
             <li>Posters are created on your device. Sharing opens your device’s own share sheet, and you choose where the image goes.</li>
             <li>Turn off “Show title names” in the studio to use totals and aggregate captions. Check the preview and caption before sharing.</li>
             <li>Profile names and file names are never printed on posters.</li>
+          </ul>
+        </section>
+
+        <section id="ratings" className={styles.card} aria-labelledby="ratings-heading">
+          <h2 id="ratings-heading">The ratings counter</h2>
+          <ul className={styles.steps}>
+            <li>
+              Home shows how many seasons have been wrapped and posters saved. When you finish a season from your own file, or save or share its poster, your browser
+              sends one word to the host: “wrap” or “poster”. The sample is never counted.
+            </li>
+            <li>
+              The host adds one to an hourly total for your country, as worked out by its network from your connection. It keeps only those totals: no IP address, cookie,
+              account, title, statistic or file detail, so a count cannot be traced back to you.
+            </li>
+            <li>A file counts once per tab. Opening a season you saved earlier does not count again.</li>
+            <li>Browsers that send Global Privacy Control or Do Not Track are not counted.</li>
           </ul>
         </section>
 

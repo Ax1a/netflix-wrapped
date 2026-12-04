@@ -11,6 +11,7 @@ import { ImportFlow } from './ImportFlow';
 import { playSample, startImport } from './importer';
 import { SaveHistoryToggle } from './SaveHistoryToggle';
 import { SeasonPreview } from './SeasonPreview';
+import { OnAirPill, RatingsBand, useRatings } from './SeasonRatings';
 import importStyles from './import.module.css';
 import styles from './home.module.css';
 
@@ -18,6 +19,7 @@ export function HomeScreen() {
   const recap = useSession((s) => s.recap);
   const personal = useSession((s) => s.personal);
   const storageNote = useSession((s) => s.storageNote);
+  const ratings = useRatings();
   const [dragging, setDragging] = useState(false);
   const [sampleError, setSampleError] = useState(false);
   const year = new Date().getFullYear();
@@ -73,6 +75,7 @@ export function HomeScreen() {
           </div>
           <div className={styles.billboardShade} aria-hidden="true" />
           <div className={`page ${styles.billboardCopy}`}>
+            <OnAirPill ratings={ratings} />
             <p className={styles.kicker}>
               <span className="slate">S{String(year).slice(-2)}</span>
               <span>A season starring you</span>
@@ -138,6 +141,8 @@ export function HomeScreen() {
         </section>
 
         <HomeEpisodes />
+
+        <RatingsBand ratings={ratings} />
 
         <section className={`page ${styles.howSection}`} aria-labelledby="how-title">
           <h2 id="how-title" className="row-title">

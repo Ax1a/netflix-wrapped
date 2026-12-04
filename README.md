@@ -44,10 +44,28 @@ Enable **Show movie and TV posters** in Episodes to look up artwork for the titl
 Posters come from a Cloudflare Pages Function (`functions/api/artwork.ts`) that holds the TMDB token on the server. The browser never sees it. `pnpm dev` does not run that function, so the poster switch reports artwork as unavailable there.
 
 1. Sign in at [themoviedb.org](https://www.themoviedb.org), open **Settings → API**, and copy the **API Read Access Token** (the long token, not the short API key). [TMDB application authentication](https://developer.themoviedb.org/docs/authentication-application)
-2. **Locally:** copy `.dev.vars.example` to `.dev.vars` (git-ignored), paste the token after `TMDB_READ_ACCESS_TOKEN=`, stop `pnpm dev`, then run `pnpm preview:artwork` and open http://localhost:8788. This builds the export and serves it together with the artwork endpoint.
+2. **Locally:** copy `.dev.vars.example` to `.dev.vars` (git-ignored), paste the token after `TMDB_READ_ACCESS_TOKEN=`, stop `pnpm dev`, then run `pnpm preview:functions` and open http://localhost:8788. This builds the export and serves it together with the artwork and ratings endpoints.
 3. **On Cloudflare Pages:** add `TMDB_READ_ACCESS_TOKEN` as an encrypted variable under **Settings → Variables and Secrets** for Production (and Preview if you use it), then redeploy. Or run `npx wrangler pages secret put TMDB_READ_ACCESS_TOKEN --project-name <your-project>`.
 
 Posters and "no match" answers are cached on Cloudflare's network (7 days and 1 day), so a popular title reaches TMDB once per data centre instead of once per viewer. Browsers never cache them. To check it is working, open `/api/artwork`: it returns `{"available":true}` when the token is set.
+
+### Ratings counter
+
+Home shows how many seasons have been wrapped and posters saved, with Last hour, Today, 7 days, 30 days and All time ranges and the top countries. A Cloudflare Pages Function (`functions/api/stats.ts`) keeps the counts in a Cloudflare D1 database.
+
+- **What is counted:** one `wrap` when a season is built from a viewer's own file (once per file per tab, not for the sample or a re-opened saved season), and one `poster` when a poster from a personal season is saved or shared.
+- **What is stored:** hourly totals per event and two-letter country code from Cloudflare's network. There are no IP addresses, cookies, titles or stats. Browsers sending Global Privacy Control or Do Not Track are skipped.
+- **Reads:** the public numbers are cached at the edge for 60 seconds, so busy pages make about one database read per minute per data centre.
+
+To turn it on:
+
+1. Create the database: `npx wrangler d1 create wrapflix-stats` (or **Storage & Databases → D1** in the Cloudflare dashboard).
+2. In the Pages project, open **Settings → Bindings → Add → D1 database**, set the variable name to `STATS_DB` and pick `wrapflix-stats`, for Production (and Preview if you use it). Redeploy.
+3. The table is created on first use. Check `/api/stats`: it returns `"available":true` once the binding works.
+
+Locally, `pnpm preview:functions` binds a throwaway local D1 database, kept in `.wrangler/state`. Under `pnpm dev`, and before the binding exists, Home hides the ratings.
+
+The counter accepts writes only from the site's own pages, but a determined visitor could still inflate it. That is why the total is shown as a "+" figure.
 
 ## Development
 

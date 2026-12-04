@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { copyFor } from '@/domain/story/buildScenes';
 import { SceneCanvas } from '@/components/SceneCanvas';
 import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
+import { countEvent } from '@/platform/ratings';
 import { renderPng } from '@/rendering/canvas';
 import { LAYOUT_VERSION, PRESETS, PRESET_ORDER } from '@/rendering/presets';
 import { storyTheme } from '@/rendering/storyThemes';
@@ -128,11 +129,16 @@ export function StudioScreen() {
 
   const copy = copyFor(scene, hideTitles);
   const ready = prepared?.key === key ? prepared : null;
+  // Posters from a viewer's own season add to the public "posters saved" count; the sample does not.
+  const countPoster = () => {
+    if (recap?.source !== 'sample') countEvent('poster');
+  };
 
   const share = async () => {
     if (!ready) return;
     try {
       await navigator.share({ files: [ready.file] });
+      countPoster();
       setMessage('Shared. Pick the app on your device to finish the post.');
     } catch (e) {
       // Cancelling the share sheet just returns to the studio.
@@ -260,7 +266,7 @@ export function StudioScreen() {
 
             <div className={styles.actions}>
               {ready ? (
-                <a className="btn btn-primary" href={ready.url} download={ready.file.name}>
+                <a className="btn btn-primary" href={ready.url} download={ready.file.name} onClick={countPoster}>
                   Save PNG
                 </a>
               ) : (
