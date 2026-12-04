@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+coverage/
+test-results/
+
+# Local editor and agent tooling
+.claude/
+
+# Local env files
+.env*
+!.env.example
