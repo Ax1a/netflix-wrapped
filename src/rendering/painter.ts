@@ -14,6 +14,7 @@ export function paint(ctx: Ctx, d: Drawing, scale = 1, artwork?: PosterArtwork):
   ctx.globalAlpha = 1;
   ctx.fillStyle = d.background;
   ctx.fillRect(0, 0, d.width, d.height);
+  if (d.texture?.glow) glow(ctx, d.width, d.height, d.texture.glow);
   if (d.texture?.vignette) vignette(ctx, d.width, d.height, d.texture.vignette);
   for (const op of d.ops) paintOp(ctx, op, artwork);
   if (d.texture?.grain) grain(ctx, d.width, d.height, d.texture.grain);
@@ -26,6 +27,21 @@ function vignette(ctx: Ctx, w: number, h: number, strength: number) {
   g.addColorStop(1, `rgba(0,0,0,${strength})`);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
+}
+
+/** Light bleeding in from the top-left and bottom-right corners, fading to the background. */
+function glow(ctx: Ctx, w: number, h: number, color: string) {
+  for (const [cx, cy, strength] of [
+    [-0.12, 0.08, 0.85],
+    [1.12, 0.94, 0.7],
+  ] as const) {
+    const g = ctx.createRadialGradient(w * cx, h * cy, 0, w * cx, h * cy, Math.max(w, h) * 0.62);
+    g.addColorStop(0, withAlpha(color, strength));
+    g.addColorStop(0.45, withAlpha(color, strength * 0.28));
+    g.addColorStop(1, withAlpha(color, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
 }
 
 let grainTile: HTMLCanvasElement | null = null;

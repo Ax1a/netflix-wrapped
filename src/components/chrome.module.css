@@ -157,44 +157,89 @@
 
 .footer {
   margin-top: var(--section-gap);
-  padding: clamp(28px, 4vw, 48px) 0 calc(clamp(32px, 4vw, 48px) + var(--safe-bottom));
+  padding: clamp(36px, 5vw, 64px) 0 calc(clamp(28px, 3vw, 40px) + var(--safe-bottom));
   border-top: 1px solid var(--line);
-  color: #808080;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.02), transparent 60%);
+  color: var(--grey-2);
   font-size: 0.875rem;
 }
 
-.footerLead {
-  margin-bottom: 18px;
-  font-size: 1rem;
-}
-
-.footerLead a {
-  color: #a3a3a3;
-}
-
-.footerLinks {
+/* Brand on the left, two link columns and a help note spread across the rest of the width. */
+.footerTop {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 0 20px;
-  max-width: 760px;
-  margin: 0 0 20px;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 0.8fr)) minmax(0, 1.1fr);
+  gap: clamp(28px, 4vw, 64px);
+  align-items: start;
+}
+
+.footerBrand {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.footerBrand p {
+  max-width: 320px;
+  line-height: 1.55;
+}
+
+.footerCol h2,
+.footerHelp h2 {
+  margin-bottom: 10px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--grey);
+}
+
+.footerCol ul {
+  display: grid;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.footerLinks a {
+.footerCol a {
   display: inline-flex;
-  min-height: 40px;
   align-items: center;
-  color: #a3a3a3;
+  min-height: 40px;
+  color: #d4d4d4;
+  font-size: 0.9375rem;
+  text-decoration: none;
+  transition: color 160ms ease;
 }
 
-.footerLinks a:hover {
+.footerCol a:hover {
   color: var(--white);
+  text-decoration: underline;
+}
+
+.footerHelp p {
+  line-height: 1.55;
+}
+
+.footerHelp a {
+  color: #e5e5e5;
+  font-weight: 600;
+}
+
+/* The fine print, under a hairline: disclaimer on the left, the TMDB credit on the right. */
+.footerBottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 40px;
+  margin-top: clamp(28px, 4vw, 48px);
+  padding-top: clamp(18px, 2vw, 24px);
+  border-top: 1px solid var(--line);
 }
 
 .disclaimer {
-  max-width: 760px;
+  flex: 1 1 420px;
+  max-width: 720px;
   font-size: 0.8125rem;
   line-height: 1.55;
 }
@@ -204,6 +249,16 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
-  margin-top: 14px;
   font-size: 0.8125rem;
+}
+
+@media (max-width: 960px) {
+  .footerTop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .footerBrand,
+  .footerHelp {
+    grid-column: 1 / -1;
+  }
 }

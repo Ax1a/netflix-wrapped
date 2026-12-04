@@ -24,12 +24,14 @@ function artworkAvailable(): Promise<boolean> {
   return availability;
 }
 
-function titlesFor(scene: SceneModel): string[] {
+/** The titles a scene shows on covers, and whether each one is known to be a series. */
+function titlesFor(scene: SceneModel): [title: string, series: boolean][] {
   switch (scene.family) {
-    case 'day': return scene.titles.slice(0, 4);
-    case 'title': return [scene.title];
-    case 'series': return [scene.series];
-    case 'poster': return scene.featured ? [scene.featured.title] : [];
+    case 'day': return scene.titles.slice(0, 4).map((t) => [t, false]);
+    case 'title': return [[scene.title, false]];
+    case 'series': return [[scene.series, true]];
+    case 'top': return scene.rows.map((r) => [r.title, r.kind === 'series']);
+    case 'poster': return scene.featured ? [[scene.featured.title, false]] : [];
     default: return [];
   }
 }
@@ -83,7 +85,7 @@ export async function sceneArtwork(scene: SceneModel, recap: Recap): Promise<Pos
     caches.set(recap, cache);
   }
   const posters = cache;
-  const found = await Promise.all(titles.map(async (title) => [title, await loadPoster(posters, title, scene.family === 'series')] as const));
+  const found = await Promise.all(titles.map(async ([title, series]) => [title, await loadPoster(posters, title, series)] as const));
   const artwork = new Map(found.filter((poster): poster is readonly [string, ImageBitmap] => poster[1] !== null));
   return artwork.size ? artwork : undefined;
 }

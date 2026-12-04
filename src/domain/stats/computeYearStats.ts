@@ -4,7 +4,7 @@ import { recognizeEpisode } from './episodes';
 import { compareTitles, competitionRank } from './ranks';
 
 /** Bump whenever a calculation changes; cached results with another version are discarded. */
-export const STATS_VERSION = 2;
+export const STATS_VERSION = 3;
 
 export interface YearSummary {
   year: number;
@@ -31,6 +31,20 @@ export interface SeriesStat {
   entries: number;
   rank: number;
 }
+
+/** A show or a movie: episodes grouped under their series, anything else as its own title. */
+export interface ShowStat {
+  title: string;
+  kind: 'series' | 'title';
+  entries: number;
+  /** Distinct episode titles for a series; 1 for a single title. */
+  episodes: number;
+  days: number;
+  rank: number;
+}
+
+/** How many ranked shows the stats keep: enough for a top five and a few ties. */
+export const TOP_SHOWS_KEPT = 10;
 
 export interface StreakRun {
   start: CivilDate;
@@ -89,6 +103,8 @@ export interface YearStats {
   /** Titles logged on two or more distinct dates, competition-ranked by dates. */
   returningTitles: TitleStat[];
   series: SeriesStat[];
+  /** Most-watched shows and movies by entries, episodes grouped under their series. At most TOP_SHOWS_KEPT. */
+  topShows: ShowStat[];
   firstDay: DayCount;
   lastDay: DayCount;
   playback: PlaybackStats | null;
@@ -132,6 +148,7 @@ export function computeYearStats(all: DatedRecord[], year: number, kind: SourceK
   const byDate = new Map<CivilDate, { count: number; titles: Set<string>; seconds: number }>();
   const byTitle = new Map<string, { dates: Set<CivilDate>; entries: number; first: CivilDate; last: CivilDate }>();
   const bySeries = new Map<string, { episodes: Set<string>; dates: Set<CivilDate>; entries: number }>();
+  const byShow = new Map<string, { title: string; kind: ShowStat['kind']; episodes: Set<string>; dates: Set<CivilDate>; entries: number }>();
   const bandStarts = new Map<BandId, number>(BANDS.map((b) => [b.id, 0]));
   let totalSeconds = 0;
   let hasDurations = false;
@@ -160,6 +177,13 @@ export function computeYearStats(all: DatedRecord[], year: number, kind: SourceK
       s.dates.add(r.date);
       s.entries++;
     }
+    // A series name can match a film's title, so the kind is part of the key.
+    const showKey = ep ? `s:${ep.series}` : `t:${r.title}`;
+    let show = byShow.get(showKey);
+    if (!show) byShow.set(showKey, (show = { title: ep ? ep.series : r.title, kind: ep ? 'series' : 'title', episodes: new Set(), dates: new Set(), entries: 0 }));
+    show.episodes.add(r.title);
+    show.dates.add(r.date);
+    show.entries++;
 
     if (typeof r.durationSec === 'number') {
       hasDurations = true;
@@ -208,6 +232,14 @@ export function computeYearStats(all: DatedRecord[], year: number, kind: SourceK
     (a, b) => compareTitles(a.series, b.series),
   ).map(({ item, rank }) => ({ ...item, rank }));
 
+  const topShows: ShowStat[] = competitionRank(
+    [...byShow.values()].map((x) => ({ title: x.title, kind: x.kind, entries: x.entries, episodes: x.episodes.size, days: x.dates.size })),
+    (x) => x.entries,
+    (a, b) => b.days - a.days || compareTitles(a.title, b.title),
+  )
+    .slice(0, TOP_SHOWS_KEPT)
+    .map(({ item, rank }) => ({ ...item, rank }));
+
   const firstDate = activeDates[0]!;
   const lastDate = activeDates[activeDates.length - 1]!;
   const first = byDate.get(firstDate)!;
@@ -248,6 +280,7 @@ export function computeYearStats(all: DatedRecord[], year: number, kind: SourceK
     busiestDays,
     returningTitles,
     series,
+    topShows,
     firstDay: dayCount(firstDate, first.count, first.titles),
     lastDay: dayCount(lastDate, last.count, last.titles),
     playback,

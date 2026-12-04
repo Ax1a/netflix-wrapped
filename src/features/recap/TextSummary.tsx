@@ -104,6 +104,24 @@ export function TextSummary({ stats, partial }: { stats: YearStats; partial: boo
         <p className="muted">A date cannot show the order titles were played in.</p>
       </section>
 
+      {stats.topShows.length > 0 && (
+        <section aria-labelledby="sum-top">
+          <h3 id="sum-top">Most watched</h3>
+          <ol className={styles.ranked}>
+            {stats.topShows.map((t) => (
+              <li key={`${t.kind}:${t.title}`}>
+                <span className={styles.rank}>{t.rank}</span>
+                <span className={styles.rankTitle}>{t.title}</span>
+                <span className="muted">
+                  {t.kind === 'series' ? `Series · ${count(t.episodes, 'episode', 'episodes')} · ` : ''}
+                  {count(t.entries, unit.one, unit.many)} · {count(t.days, 'day', 'days')}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       <section aria-labelledby="sum-returns">
         <h3 id="sum-returns">Titles logged on more than one day</h3>
         {stats.returningTitles.length === 0 ? (
@@ -182,6 +200,7 @@ export function HowWeCounted({ detailed }: { detailed: boolean }) {
         <li>Active days are distinct calendar dates. A run counts consecutive dates within the selected year; a run is featured from two days up.</li>
         <li>Repeated rows count toward entries, but the same title on the same date counts once toward the days it came back. A repeated row does not prove a rewatch.</li>
         <li>Series are recognized only from explicit markers such as “Season 2”, “Part 1” or “Limited Series”. A colon alone is not enough.</li>
+        <li>Most watched groups a recognized series’ episodes under the series and ranks shows and movies by {detailed ? 'sessions' : 'entries'}; anything else counts as its own title.</li>
         <li>Ties share a rank (1, 1, 3) and are listed alphabetically.</li>
         {detailed && (
           <>

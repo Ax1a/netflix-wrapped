@@ -45,7 +45,7 @@ export interface Drawing {
   width: number;
   height: number;
   background: string;
-  /** Film grain over everything and a vignette under everything, 0–1. */
-  texture?: { grain: number; vignette: number };
+  /** Film grain over everything and a vignette under everything, 0–1; an optional corner glow colour. */
+  texture?: { grain: number; vignette: number; glow?: string };
   ops: DrawOp[];
 }

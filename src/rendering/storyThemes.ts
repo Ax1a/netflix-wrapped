@@ -17,6 +17,7 @@ const BY_FAMILY: Record<SceneFamily, ThemeId> = {
   series: 'primetime',
   ranking: 'primetime',
   playback: 'latenight',
+  top: 'signature',
   poster: 'primetime',
 };
 

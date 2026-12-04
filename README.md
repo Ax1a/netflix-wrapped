@@ -51,7 +51,7 @@ Posters and "no match" answers are cached on Cloudflare's network (7 days and 1 
 
 ### Ratings counter
 
-Home shows how many seasons have been wrapped and posters saved, with Last hour, Today, 7 days, 30 days and All time ranges and the top countries. A Cloudflare Pages Function (`functions/api/stats.ts`) keeps the counts in a Cloudflare D1 database.
+Home has a "Box office" board: a split-flap counter of every season wrapped, a schedule of seasons and posters for the last hour, today, 7 days, 30 days and all time, and the top countries. A Cloudflare Pages Function (`functions/api/stats.ts`) keeps the counts in a Cloudflare D1 database.
 
 - **What is counted:** one `wrap` when a season is built from a viewer's own file (once per file per tab, not for the sample or a re-opened saved season), and one `poster` when a poster from a personal season is saved or shared.
 - **What is stored:** hourly totals per event and two-letter country code from Cloudflare's network. There are no IP addresses, cookies, titles or stats. Browsers sending Global Privacy Control or Do Not Track are skipped.

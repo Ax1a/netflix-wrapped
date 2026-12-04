@@ -10,6 +10,7 @@ import { storyTheme } from '@/rendering/storyThemes';
 import { THEMES } from '@/rendering/tokens';
 import { SceneCanvas } from '@/components/SceneCanvas';
 import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
+import { useScrollLinkedRow } from '@/components/useScrollLinkedRow';
 import { FilePickButton } from '../import/FilePickButton';
 import { ImportFlow, ValidationList } from '../import/ImportFlow';
 import { SaveHistoryToggle } from '../import/SaveHistoryToggle';
@@ -17,6 +18,7 @@ import { clearEverything, playSample, recompute } from '../import/importer';
 import { dispatch, selectStats, useScenes, useSession } from './session';
 import { StoryPlayer, openStory } from './StoryPlayer';
 import { HowWeCounted, TextSummary } from './TextSummary';
+import { TopShows } from './TopShows';
 import styles from './recap.module.css';
 
 export function RecapScreen() {
@@ -114,6 +116,9 @@ function RecapHome() {
   const scenes = useScenes();
   const summaryHeading = useRef<HTMLHeadingElement>(null);
   const playBtn = useRef<HTMLButtonElement>(null);
+  const rail = useRef<HTMLElement>(null);
+  const railRow = useRef<HTMLOListElement>(null);
+  useScrollLinkedRow(rail, railRow, scenes.length);
   if (!stats) return null;
 
   const current = new Date().getFullYear();
@@ -122,6 +127,7 @@ function RecapHome() {
   const unit = unitFor(stats.kind);
   const art = KEY_ART.map((id) => scenes.find((s) => s.id === id)).filter((s): s is NonNullable<typeof s> => !!s);
   const fan = art.length === 3 ? art : scenes.slice(0, 3);
+  const topScene = scenes.find((s) => s.family === 'top');
 
   return (
     <>
@@ -190,13 +196,14 @@ function RecapHome() {
         </div>
       </section>
 
-      <section className={styles.rail} aria-labelledby="chapters-title">
+      <section ref={rail} className={styles.rail} aria-labelledby="chapters-title">
         <div className="page">
           <h2 id="chapters-title" className="row-title">
             Episodes
           </h2>
+          <p className={styles.rowNote}>{`${count(scenes.length, 'episode', 'episodes')}. Pick one to play from there, or press Play for the whole season.`}</p>
         </div>
-        <ol className={styles.chapters}>
+        <ol ref={railRow} className={styles.chapters}>
           {scenes.map((scene, i) => (
             <li key={scene.id}>
               <button type="button" className={styles.chapter} onClick={() => openStory(i)}>
@@ -212,11 +219,14 @@ function RecapHome() {
                   <span className="visually-hidden">Play from </span>
                   <span className={styles.chapterE}>E{i + 1}</span> {scene.chapter}
                 </span>
+                <span className={styles.chapterBlurb}>{scene.copy.headline}</span>
               </button>
             </li>
           ))}
         </ol>
       </section>
+
+      {topScene?.family === 'top' && <TopShows scene={topScene} />}
 
       <section className={`page ${styles.section}`} aria-labelledby="summary-title">
         <h2 id="summary-title" ref={summaryHeading} tabIndex={-1} className={styles.h2}>

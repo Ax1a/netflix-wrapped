@@ -11,7 +11,7 @@ import { ImportFlow } from './ImportFlow';
 import { playSample, startImport } from './importer';
 import { SaveHistoryToggle } from './SaveHistoryToggle';
 import { SeasonPreview } from './SeasonPreview';
-import { OnAirPill, RatingsBand, useRatings } from './SeasonRatings';
+import { RatingsBand } from './SeasonRatings';
 import importStyles from './import.module.css';
 import styles from './home.module.css';
 
@@ -19,7 +19,6 @@ export function HomeScreen() {
   const recap = useSession((s) => s.recap);
   const personal = useSession((s) => s.personal);
   const storageNote = useSession((s) => s.storageNote);
-  const ratings = useRatings();
   const [dragging, setDragging] = useState(false);
   const [sampleError, setSampleError] = useState(false);
   const year = new Date().getFullYear();
@@ -75,11 +74,6 @@ export function HomeScreen() {
           </div>
           <div className={styles.billboardShade} aria-hidden="true" />
           <div className={`page ${styles.billboardCopy}`}>
-            <OnAirPill ratings={ratings} />
-            <p className={styles.kicker}>
-              <span className="slate">S{String(year).slice(-2)}</span>
-              <span>A season starring you</span>
-            </p>
             <h1 id="hero-title" className={styles.title}>
               <span className={styles.titleTape}>Now streaming:</span> <span className={styles.titleBig}>Your {year}</span>{' '}
               <span className={styles.titleLine}>your Netflix year, wrapped.</span>
@@ -89,12 +83,12 @@ export function HomeScreen() {
               <span>{year}</span>
               <span className={styles.rated}>B</span>
               <span>Binge-worthy</span>
-              <span>11 episodes</span>
+              <span>12 episodes</span>
               <span className={styles.badge}>CC</span>
             </p>
             <p className={styles.lede}>
-              Drop in your viewing-history file and watch your year play out as a TV season: short episodes about your streaks, your peak month
-              and the show you couldn&rsquo;t quit. The finale is a poster for your story.
+              Drop in your Netflix viewing history and watch your year play out as a TV season: short episodes about your streaks, your
+              peak month and the show you couldn&rsquo;t quit. The finale is a poster made for sharing.
             </p>
             <div className={styles.actions}>
               <FilePickButton className="btn btn-play" describedBy="file-note local-saving">
@@ -111,18 +105,19 @@ export function HomeScreen() {
                 Watch a sample
               </button>
             </div>
-            <p id="file-note" className={styles.assure}>
-              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                <path d="M5 9V6a5 5 0 0 1 10 0v3h1v9H4V9h1Zm2 0h6V6a3 3 0 0 0-6 0v3Z" fill="currentColor" />
-              </svg>
-              <span>
-                <strong>Your file stays on this device.</strong> One CSV up to 10 MB and 50,000 rows.{' '}
-                <Link href="/help">Where do I get my file?</Link>
-              </span>
-            </p>
-            <div id="local-saving">
-              <SaveHistoryToggle className={styles.saveHistory} />
-              <p className={styles.saveHint}>Anyone using this browser profile can open a saved season. Turning off local saving removes saved copies.</p>
+            <div className={styles.finePrint}>
+              <p id="file-note" className={styles.assure}>
+                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                  <path d="M5 9V6a5 5 0 0 1 10 0v3h1v9H4V9h1Zm2 0h6V6a3 3 0 0 0-6 0v3Z" fill="currentColor" />
+                </svg>
+                <span>
+                  <strong>Your file stays on this device.</strong> <Link href="/help">Where do I get my file?</Link>
+                </span>
+              </p>
+              <div id="local-saving">
+                <SaveHistoryToggle className={styles.saveHistory} />
+                <p className={styles.saveHint}>Anyone using this browser profile can open a saved season.</p>
+              </div>
             </div>
             {storageNote && <p className="notice" role="status">{storageNote}</p>}
             {sampleError && (
@@ -142,7 +137,7 @@ export function HomeScreen() {
 
         <HomeEpisodes />
 
-        <RatingsBand ratings={ratings} />
+        <RatingsBand />
 
         <section className={`page ${styles.howSection}`} aria-labelledby="how-title">
           <h2 id="how-title" className="row-title">
