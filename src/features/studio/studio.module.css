@@ -1,0 +1,285 @@
+.empty {
+  padding: clamp(24px, 6vw, 72px) 0;
+  display: grid;
+  gap: 18px;
+  max-width: 640px;
+}
+
+.h1 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: clamp(2.6rem, 9vw, 4.2rem);
+  line-height: 0.9;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.studio {
+  padding-top: 8px;
+}
+
+.head {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 20px;
+  justify-items: start;
+}
+
+.layout {
+  display: grid;
+  gap: 24px;
+}
+
+@media (min-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1.05fr) minmax(320px, 0.95fr);
+    align-items: start;
+  }
+}
+
+/* The studio has its own paper surface (plan §3). */
+.stagePaper {
+  margin: 0;
+  padding: clamp(16px, 4vw, 32px);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(600px 300px at 30% 0%, rgba(255, 255, 255, 0.55), transparent 70%),
+    var(--cream);
+  color: var(--paper-ink);
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+}
+
+@media (min-width: 900px) {
+  .stagePaper {
+    position: sticky;
+    top: 16px;
+  }
+}
+
+.previewWrap {
+  width: 100%;
+  max-height: min(72dvh, 760px);
+  max-width: 100%;
+  display: grid;
+}
+
+.stagePaper[data-preset='story'] .previewWrap {
+  width: min(100%, calc(min(72dvh, 760px) * 9 / 16));
+}
+
+.stagePaper[data-preset='portrait'] .previewWrap {
+  width: min(100%, calc(min(72dvh, 760px) * 4 / 5));
+}
+
+.stagePaper[data-preset='square'] .previewWrap {
+  width: min(100%, min(72dvh, 760px));
+}
+
+.preview {
+  border-radius: 10px;
+  box-shadow:
+    0 2px 0 rgba(21, 19, 23, 0.08),
+    0 24px 50px rgba(21, 19, 23, 0.25);
+}
+
+.figcaption {
+  display: grid;
+  gap: 6px;
+  font-size: 0.92rem;
+  color: var(--paper-soft);
+  width: 100%;
+}
+
+.dims {
+  font-weight: 800;
+  color: var(--paper-ink);
+}
+
+.controls {
+  display: grid;
+  gap: 22px;
+}
+
+.field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.label {
+  font-weight: 800;
+  font-size: 1.05rem;
+  padding: 0;
+}
+
+.select {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 14px;
+  border: 2px solid var(--cream-faint);
+  background: var(--charcoal-2);
+  padding: 0 12px;
+}
+
+.sizes {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.sizeOption {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 8px 16px;
+  border-radius: 16px;
+  border: 2px solid var(--cream-faint);
+  cursor: pointer;
+}
+
+.sizeOption:has(input:checked) {
+  border-color: var(--vermilion);
+  background: rgba(255, 99, 77, 0.08);
+}
+
+.sizeOption input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--vermilion);
+}
+
+.sizeOption span:last-child {
+  display: grid;
+}
+
+.sizeOption small {
+  color: var(--cream-soft);
+}
+
+.sizeShape {
+  width: 30px;
+  height: 40px;
+  border: 2px solid var(--cream-soft);
+  border-radius: 4px;
+  flex: none;
+}
+
+.sizeShape[data-shape='story'] {
+  width: 22.5px;
+  height: 40px;
+}
+
+.sizeShape[data-shape='portrait'] {
+  width: 32px;
+  height: 40px;
+}
+
+.sizeShape[data-shape='square'] {
+  width: 36px;
+  height: 36px;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.swatch {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  cursor: pointer;
+  position: relative;
+}
+
+.swatch input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  cursor: pointer;
+}
+
+.swatchChip {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.6rem;
+  border: 3px solid;
+  box-shadow: 0 0 0 2px var(--cream-faint);
+}
+
+.swatch input:checked + .swatchChip {
+  box-shadow:
+    0 0 0 3px var(--charcoal),
+    0 0 0 6px var(--cream);
+}
+
+.swatch input:focus-visible + .swatchChip {
+  outline: 3px solid var(--lilac);
+  outline-offset: 6px;
+}
+
+.swatchName {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.toggle {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.toggle input {
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  accent-color: var(--vermilion);
+  flex: none;
+}
+
+.toggle span {
+  display: grid;
+  gap: 2px;
+}
+
+.toggle small {
+  color: var(--cream-soft);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.small {
+  font-size: 0.92rem;
+  color: var(--cream-soft);
+}
+
+.caption {
+  width: 100%;
+  border-radius: 14px;
+  border: 2px solid var(--cream-faint);
+  background: var(--charcoal-2);
+  padding: 12px;
+  resize: vertical;
+}

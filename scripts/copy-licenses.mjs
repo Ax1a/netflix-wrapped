@@ -1,0 +1,19 @@
+// Copies the font licenses into public/licenses so they ship with the build (plan §3, §6 asset manifest).
+import { copyFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const out = join(root, 'public', 'licenses');
+mkdirSync(out, { recursive: true });
+const fonts = [
+  ['@fontsource/barlow-condensed/LICENSE', 'Barlow-Condensed-OFL.txt'],
+  ['@fontsource-variable/bricolage-grotesque/LICENSE', 'Bricolage-Grotesque-OFL.txt'],
+];
+for (const [src, name] of fonts) {
+  try {
+    copyFileSync(join(root, 'node_modules', src), join(out, name));
+  } catch (e) {
+    console.warn(`Could not copy ${src}: ${e.message}`);
+  }
+}

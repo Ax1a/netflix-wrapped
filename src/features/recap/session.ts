@@ -1,0 +1,230 @@
+'use client';
+
+import { useSyncExternalStore } from 'react';
+import type { ImportError, ImportSettings, SourceKind, ValidationSummary } from '@/domain/history/types';
+import type { YearStats, YearSummary } from '@/domain/stats/computeYearStats';
+import { buildScenes, type SceneModel } from '@/domain/story/buildScenes';
+import type { PresetId } from '@/rendering/presets';
+import type { ThemeId } from '@/rendering/tokens';
+import type { Inspection } from '@/workers/protocol';
+
+/**
+ * Session state (plan §5 "Session state"): a small reducer-driven store that survives client-side
+ * navigation between /recap and /studio. Raw rows never enter it, only annual aggregates.
+ */
+
+export type Source = 'file' | 'sample';
+
+export interface Recap {
+  id: string;
+  source: Source | 'remembered';
+  fileName: string | null;
+  kind: SourceKind;
+  settings: ImportSettings;
+  validation: ValidationSummary | null;
+  years: YearSummary[];
+  stats: Record<number, YearStats>;
+  cache: 'none' | 'exact' | 'canonical' | 'remembered';
+}
+
+export type ImportStatus =
+  | { status: 'idle' }
+  | { status: 'reading'; requestId: number; fileName: string; source: Source; rows: number }
+  | { status: 'needs-input'; requestId: number; fileName: string; source: Source; inspection: Inspection; error: ImportError | null; busy: boolean }
+  | { status: 'ready'; requestId: number; review: boolean }
+  | { status: 'cancelled' }
+  | { status: 'failed'; fileName: string; error: ImportError };
+
+export interface PlayerState {
+  open: boolean;
+  index: number;
+  autoplay: boolean;
+  sound: boolean;
+  volume: number;
+}
+
+export interface StudioState {
+  sceneId: string | null;
+  preset: PresetId;
+  theme: ThemeId | null;
+  showTitles: boolean;
+  from: 'recap' | 'story';
+}
+
+export interface SessionState {
+  generation: number;
+  hydrated: boolean;
+  import: ImportStatus;
+  recap: Recap | null;
+  year: number | null;
+  yearConfirmed: boolean;
+  player: PlayerState;
+  studio: StudioState;
+  remember: boolean;
+  storageNote: string | null;
+}
+
+export type Action =
+  | { type: 'hydrated'; remember: boolean; recap?: Recap | null; year?: number | null }
+  | { type: 'import/reading'; requestId: number; fileName: string; source: Source }
+  | { type: 'import/progress'; requestId: number; rows: number }
+  | { type: 'import/needs-input'; requestId: number; inspection: Inspection; error?: ImportError | null }
+  | { type: 'import/busy'; requestId: number }
+  | { type: 'import/ready'; requestId: number; recap: Recap; review: boolean }
+  | { type: 'import/reviewed' }
+  | { type: 'import/failed'; requestId: number; error: ImportError }
+  | { type: 'import/cancelled' }
+  | { type: 'import/dismiss' }
+  | { type: 'year/select'; year: number }
+  | { type: 'year/confirm' }
+  | { type: 'year/change' }
+  | { type: 'player/open'; index?: number }
+  | { type: 'player/close' }
+  | { type: 'player/goto'; index: number }
+  | { type: 'player/autoplay'; on: boolean }
+  | { type: 'player/sound'; on: boolean }
+  | { type: 'player/volume'; volume: number }
+  | { type: 'studio/set'; patch: Partial<StudioState> }
+  | { type: 'remember/set'; on: boolean; note?: string | null }
+  | { type: 'clear' };
+
+const initialPlayer: PlayerState = { open: false, index: 0, autoplay: false, sound: false, volume: 0.6 };
+const initialStudio: StudioState = { sceneId: null, preset: 'story', theme: null, showTitles: true, from: 'recap' };
+
+export const initialState: SessionState = {
+  generation: 0,
+  hydrated: false,
+  import: { status: 'idle' },
+  recap: null,
+  year: null,
+  yearConfirmed: false,
+  player: initialPlayer,
+  studio: initialStudio,
+  remember: false,
+  storageNote: null,
+};
+
+const latestYear = (r: Recap) => r.years[0]?.year ?? null;
+const currentRequest = (s: SessionState) =>
+  s.import.status === 'reading' || s.import.status === 'needs-input' || s.import.status === 'ready' ? s.import.requestId : -1;
+
+export function reducer(s: SessionState, a: Action): SessionState {
+  switch (a.type) {
+    case 'hydrated': {
+      if (!a.recap) return { ...s, hydrated: true, remember: a.remember };
+      const year = a.year && a.recap.stats[a.year] ? a.year : latestYear(a.recap);
+      return { ...s, hydrated: true, remember: a.remember, recap: a.recap, year, yearConfirmed: true };
+    }
+    case 'import/reading':
+      return { ...s, import: { status: 'reading', requestId: a.requestId, fileName: a.fileName, source: a.source, rows: 0 } };
+    case 'import/progress':
+      return s.import.status === 'reading' && s.import.requestId === a.requestId ? { ...s, import: { ...s.import, rows: a.rows } } : s;
+    case 'import/needs-input': {
+      if (currentRequest(s) !== a.requestId) return s;
+      const base = s.import as Extract<ImportStatus, { status: 'reading' | 'needs-input' }>;
+      return { ...s, import: { status: 'needs-input', requestId: a.requestId, fileName: base.fileName, source: base.source, inspection: a.inspection, error: a.error ?? null, busy: false } };
+    }
+    case 'import/busy':
+      return s.import.status === 'needs-input' && s.import.requestId === a.requestId ? { ...s, import: { ...s.import, busy: true, error: null } } : s;
+    case 'import/ready': {
+      if (currentRequest(s) !== a.requestId) return s;
+      const multi = a.recap.years.length > 1;
+      return {
+        ...s,
+        import: { status: 'ready', requestId: a.requestId, review: a.review },
+        recap: a.recap,
+        year: latestYear(a.recap),
+        yearConfirmed: !multi,
+        player: { ...s.player, open: false, index: 0, autoplay: false },
+        studio: { ...s.studio, sceneId: null },
+      };
+    }
+    case 'import/reviewed':
+      return s.import.status === 'ready' ? { ...s, import: { ...s.import, review: false } } : s;
+    case 'import/failed':
+      return currentRequest(s) === a.requestId || s.import.status === 'reading' || s.import.status === 'needs-input'
+        ? { ...s, import: { status: 'failed', fileName: 'fileName' in s.import ? s.import.fileName : '', error: a.error } }
+        : s;
+    case 'import/cancelled':
+      return { ...s, import: { status: 'cancelled' } };
+    case 'import/dismiss':
+      return { ...s, import: { status: 'idle' } };
+    case 'year/select':
+      return s.recap?.stats[a.year] ? { ...s, year: a.year, player: { ...s.player, index: 0 }, studio: { ...s.studio, sceneId: null } } : s;
+    case 'year/confirm':
+      return { ...s, yearConfirmed: true };
+    case 'year/change':
+      return { ...s, yearConfirmed: false, player: { ...s.player, open: false } };
+    case 'player/open':
+      return { ...s, player: { ...s.player, open: true, index: a.index ?? s.player.index } };
+    case 'player/close':
+      return { ...s, player: { ...s.player, open: false, autoplay: false } };
+    case 'player/goto':
+      return { ...s, player: { ...s.player, index: Math.max(0, a.index) } };
+    case 'player/autoplay':
+      return { ...s, player: { ...s.player, autoplay: a.on } };
+    case 'player/sound':
+      return { ...s, player: { ...s.player, sound: a.on } };
+    case 'player/volume':
+      return { ...s, player: { ...s.player, volume: a.volume } };
+    case 'studio/set':
+      return { ...s, studio: { ...s.studio, ...a.patch } };
+    case 'remember/set':
+      return { ...s, remember: a.on, storageNote: a.note ?? null };
+    case 'clear':
+      return { ...initialState, hydrated: true, generation: s.generation + 1 };
+  }
+}
+
+// ─────────────── store ───────────────
+
+let state = initialState;
+const listeners = new Set<() => void>();
+
+export const store = {
+  getState: () => state,
+  dispatch(action: Action) {
+    const next = reducer(state, action);
+    if (next !== state) {
+      state = next;
+      listeners.forEach((l) => l());
+    }
+  },
+  subscribe(l: () => void) {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  },
+};
+
+export const dispatch = store.dispatch;
+
+export function useSession<T>(selector: (s: SessionState) => T): T {
+  return useSyncExternalStore(
+    store.subscribe,
+    () => selector(store.getState()),
+    () => selector(initialState),
+  );
+}
+
+// ─────────────── derived scenes ───────────────
+
+const sceneCache = new WeakMap<YearStats, SceneModel[]>();
+
+export function scenesFor(stats: YearStats | null | undefined): SceneModel[] {
+  if (!stats) return [];
+  let scenes = sceneCache.get(stats);
+  if (!scenes) {
+    scenes = buildScenes(stats, { currentYear: new Date().getFullYear() });
+    sceneCache.set(stats, scenes);
+  }
+  return scenes;
+}
+
+export function selectStats(s: SessionState): YearStats | null {
+  return s.recap && s.year !== null ? (s.recap.stats[s.year] ?? null) : null;
+}
+
+export function useScenes(): SceneModel[] {
+  const stats = useSession(selectStats);
+  return scenesFor(stats);
+}

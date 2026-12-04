@@ -1,0 +1,88 @@
+.header {
+  position: relative;
+  z-index: 5;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.headerInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 72px;
+}
+
+.home {
+  text-decoration: none;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.3rem, 5.4vw, 1.6rem);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.wordmarkLg {
+  font-size: 2.2rem;
+}
+
+.ticketIcon {
+  width: 34px;
+  height: 21px;
+  color: var(--vermilion);
+  flex: none;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nav a,
+.nav button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  text-decoration: none;
+  font-weight: 600;
+  color: var(--cream-soft);
+}
+
+.nav a:hover {
+  color: var(--cream);
+  background: var(--cream-faint);
+}
+
+.footer {
+  margin-top: 96px;
+  padding: 32px 0 calc(40px + var(--safe-bottom));
+  border-top: 1px solid var(--cream-faint);
+  color: var(--cream-soft);
+  font-size: 0.95rem;
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 12px;
+}
+
+.footerLinks a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}

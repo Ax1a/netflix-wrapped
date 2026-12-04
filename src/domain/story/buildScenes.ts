@@ -1,0 +1,415 @@
+import { MONTHS, formatLongDate, formatRange, fromDayNumber, dayNumber } from '../history/dates';
+import type { CivilDate } from '../history/types';
+import type { BandStat, StreakRun, YearStats } from '../stats/computeYearStats';
+import { BANDS } from '../stats/computeYearStats';
+import { cutRanked } from '../stats/ranks';
+import { count, fmt, formatPlayback, joinList, playbackHero, plural, unitFor, words, type Unit } from './format';
+
+/**
+ * Story scenes (plan §3 storyboard, §5 contracts). buildScenes(stats) returns ordered SceneModel
+ * values with stable ids, units and accessible descriptions. Every number shown anywhere (story,
+ * text summary, posters, captions) comes from these models, so they always agree.
+ */
+
+export type SceneFamily =
+  | 'opener'
+  | 'calendar'
+  | 'streak'
+  | 'months'
+  | 'day'
+  | 'title'
+  | 'series'
+  | 'ranking'
+  | 'playback'
+  | 'poster';
+
+export interface SceneCopy {
+  kicker: string;
+  headline: string;
+  /** Short line under the headline. */
+  sub: string;
+  /** Copyable social caption. */
+  caption: string;
+  /** Full accessible description of the scene's graphic. */
+  description: string;
+}
+
+interface Base {
+  id: string;
+  chapter: string;
+  year: number;
+  partial: boolean;
+  unit: Unit;
+  copy: SceneCopy;
+  /** Title-free copy for "Hide title names". Null when the scene never shows titles. */
+  hidden: SceneCopy | null;
+}
+
+export type SceneModel =
+  | (Base & { family: 'opener'; entries: number })
+  | (Base & { family: 'calendar'; activeDays: number; activeDates: CivilDate[] })
+  | (Base & { family: 'streak'; length: number; run: StreakRun; runDates: CivilDate[]; tiedRuns: number })
+  | (Base & { family: 'months'; months: number[]; leaders: number[]; entries: number })
+  | (Base & { family: 'day'; date: CivilDate; count: number; titles: string[]; tiedWith: number })
+  | (Base & { family: 'title'; title: string; days: number; entries: number; tiedWith: number })
+  | (Base & { family: 'series'; series: string; episodes: number; days: number })
+  | (Base & { family: 'ranking'; rows: { rank: number; title: string; days: number }[]; tiedBeyond: number; returning: number })
+  | (Base & { family: 'playback'; seconds: number; bands: BandStat[]; leaders: string[] })
+  | (Base & {
+      family: 'poster';
+      activeDays: number;
+      entries: number;
+      distinctTitles: number;
+      third: { value: string; label: string };
+      featured: { title: string; days: number } | null;
+      activeDates: CivilDate[];
+      months: number[];
+      monthLeaders: number[];
+    });
+
+export type SceneOf<F extends SceneFamily> = Extract<SceneModel, { family: F }>;
+
+export function copyFor(scene: SceneModel, hideTitles: boolean): SceneCopy {
+  return hideTitles && scene.hidden ? scene.hidden : scene.copy;
+}
+
+const yearPhrase = (year: number, partial: boolean) => (partial ? `${year} so far` : String(year));
+
+export function buildScenes(stats: YearStats, opts: { currentYear: number }): SceneModel[] {
+  const { year } = stats;
+  const partial = year >= opts.currentYear;
+  const unit = unitFor(stats.kind);
+  const base = { year, partial, unit };
+  const yp = yearPhrase(year, partial);
+  const scenes: SceneModel[] = [];
+
+  // Opening credits
+  {
+    const headline = partial
+      ? `Your ${year} so far, in ${count(stats.entries, unit.one, unit.many)}.`
+      : `Your ${year} in ${stats.entries <= 10 ? `${words(stats.entries)} ${plural(stats.entries, unit.one, unit.many)}` : count(stats.entries, unit.one, unit.many)}.`;
+    scenes.push({
+      ...base,
+      id: 'opener',
+      family: 'opener',
+      chapter: 'Opening credits',
+      entries: stats.entries,
+      copy: {
+        kicker: partial ? 'Your year so far' : 'Your year',
+        headline,
+        sub: `Recorded ${formatRange(stats.firstDate, stats.lastDate)}`,
+        caption: `${headline} Made with After Credits.`,
+        description: `${headline} The history for ${year} runs from ${formatLongDate(stats.firstDate)} to ${formatLongDate(stats.lastDate)}.`,
+      },
+      hidden: null,
+    });
+  }
+
+  // Showing days
+  {
+    const headline = `${count(stats.activeDays, 'day', 'days')} with something on.`;
+    const byMonth = MONTHS.map((m, i) => ({ m, n: stats.activeDates.filter((d) => Number(d.slice(5, 7)) === i + 1).length })).filter((x) => x.n > 0);
+    const description =
+      stats.activeDays <= 12
+        ? `${headline} The active dates were ${joinList(stats.activeDates.map((d) => formatLongDate(d, false)))}.`
+        : `${headline} Active days by month: ${byMonth.map((x) => `${x.m} ${x.n}`).join(', ')}.`;
+    scenes.push({
+      ...base,
+      id: 'calendar',
+      family: 'calendar',
+      chapter: 'Your calendar',
+      activeDays: stats.activeDays,
+      activeDates: stats.activeDates,
+      copy: {
+        kicker: 'Showing days',
+        headline,
+        sub: `${count(stats.entries, unit.one, unit.many)} across ${count(stats.activeDays, 'day', 'days')} in ${yp}`,
+        caption: `${stats.activeDays} ${plural(stats.activeDays, 'day', 'days')} with something on in ${yp}. Made with After Credits.`,
+        description,
+      },
+      hidden: null,
+    });
+  }
+
+  // The streak (featured only from two days up)
+  if (stats.longestStreak.length >= 2) {
+    const run = stats.longestStreak.runs[0]!;
+    const tiedRuns = stats.longestStreak.runs.length - 1;
+    const runDates: CivilDate[] = [];
+    for (let n = dayNumber(run.start); n <= dayNumber(run.end); n++) runDates.push(fromDayNumber(n));
+    const range = formatRange(run.start, run.end);
+    const headline = `${count(run.length, 'day', 'days')} in a row.`;
+    const tieNote = tiedRuns > 0 ? ` Tied with ${count(tiedRuns, 'other run', 'other runs')} of the same length.` : '';
+    scenes.push({
+      ...base,
+      id: 'streak',
+      family: 'streak',
+      chapter: 'The streak',
+      length: run.length,
+      run,
+      runDates,
+      tiedRuns,
+      copy: {
+        kicker: 'Your longest run',
+        headline,
+        sub: tiedRuns > 0 ? `${range} · first of ${tiedRuns + 1} equal runs` : range,
+        caption: `My longest run in ${yp}: ${run.length} days in a row, ${range}. Made with After Credits.`,
+        description: `Your longest run of consecutive active days was ${run.length} days, from ${formatLongDate(run.start)} to ${formatLongDate(run.end)}.${tieNote}${
+          tiedRuns > 0 ? ` All equal runs: ${stats.longestStreak.runs.map((r) => formatRange(r.start, r.end)).join('; ')}.` : ''
+        }`,
+      },
+      hidden: null,
+    });
+  }
+
+  // By the month (needs at least two months to compare)
+  if (stats.months.filter((m) => m > 0).length >= 2) {
+    const leaders = stats.monthLeaders;
+    const top = stats.months[leaders[0]!]!;
+    const names = leaders.map((i) => MONTHS[i]!);
+    const headline =
+      leaders.length === 1
+        ? `${names[0]} had ${fmt(top)} of your ${count(stats.entries, unit.one, unit.many)}.`
+        : leaders.length <= 3
+          ? `${joinList(names)} tied at ${count(top, unit.one, unit.many)} each.`
+          : `${names[0]} tied with ${leaders.length - 1} other months at ${count(top, unit.one, unit.many)}.`;
+    scenes.push({
+      ...base,
+      id: 'months',
+      family: 'months',
+      chapter: 'By the month',
+      months: stats.months,
+      leaders,
+      entries: stats.entries,
+      copy: {
+        kicker: 'By the month',
+        headline,
+        sub: leaders.length === 1 ? `Your busiest month of ${yp}` : `Your busiest months of ${yp}`,
+        caption: `${headline} Made with After Credits.`,
+        description: `${headline} ${MONTHS.map((m, i) => `${m}: ${fmt(stats.months[i]!)}`).join(', ')}.`,
+      },
+      hidden: null,
+    });
+  }
+
+  // Your biggest day (only meaningful with more than one row on a date)
+  const busiest = stats.busiestDays[0];
+  if (busiest && busiest.count >= 2) {
+    const tiedWith = stats.busiestDays.length - 1;
+    const dateText = formatLongDate(busiest.date, false);
+    const headline = `${dateText}: ${count(busiest.count, unit.one, unit.many)}.`;
+    const shown = busiest.titles.slice(0, 3);
+    const more = busiest.titles.length - shown.length;
+    const titleLine = `Logged that day: ${joinList(shown)}${more > 0 ? ` and ${count(more, 'other', 'others')}` : ''}.`;
+    const tieLine = tiedWith > 0 ? ` Tied with ${count(tiedWith, 'other day', 'other days')}: ${stats.busiestDays.slice(1).map((d) => formatLongDate(d.date, false)).join(', ')}.` : '';
+    scenes.push({
+      ...base,
+      id: 'day',
+      family: 'day',
+      chapter: 'Your biggest day',
+      date: busiest.date,
+      count: busiest.count,
+      titles: busiest.titles,
+      tiedWith,
+      copy: {
+        kicker: 'Your biggest day',
+        headline,
+        sub: tiedWith > 0 ? `Earliest of ${tiedWith + 1} tied days` : `${count(busiest.titles.length, 'title', 'titles')} that day`,
+        caption: `My biggest day of ${yp}: ${formatLongDate(busiest.date)}, with ${count(busiest.count, unit.one, unit.many)}. Made with After Credits.`,
+        description: `${headline} ${titleLine}${tieLine}`,
+      },
+      hidden: {
+        kicker: 'Your biggest day',
+        headline,
+        sub: tiedWith > 0 ? `Earliest of ${tiedWith + 1} tied days` : `${count(busiest.titles.length, 'title', 'titles')} that day`,
+        caption: `My biggest day of ${yp}: ${formatLongDate(busiest.date)}, with ${count(busiest.count, unit.one, unit.many)}. Made with After Credits.`,
+        description: `${headline} ${count(busiest.titles.length, 'different title', 'different titles')} that day.${tieLine}`,
+      },
+    });
+  }
+
+  // The return: the title seen on the most distinct dates
+  const top = stats.returningTitles[0];
+  if (top) {
+    const tiedWith = stats.returningTitles.filter((t) => t.rank === 1).length - 1;
+    const headline = `${top.title} came back.`;
+    const sub = `Logged on ${count(top.days, 'day', 'days')}${tiedWith > 0 ? ` · tied with ${count(tiedWith, 'other', 'others')}` : ''}`;
+    const hiddenHeadline = tiedWith > 0 ? `${words(tiedWith + 1)} titles tied for most returns.` : 'One title kept coming back.';
+    scenes.push({
+      ...base,
+      id: 'title',
+      family: 'title',
+      chapter: 'The return',
+      title: top.title,
+      days: top.days,
+      entries: top.entries,
+      tiedWith,
+      copy: {
+        kicker: tiedWith > 0 ? 'Tied for most returns' : 'This title kept coming back',
+        headline,
+        sub,
+        caption: `${top.title} kept coming back in ${yp}: logged on ${top.days} days. Made with After Credits.`,
+        description: `${top.title} was logged on ${count(top.days, 'different day', 'different days')}, between ${formatLongDate(top.first, false)} and ${formatLongDate(top.last, false)}.${
+          tiedWith > 0 ? ` Tied with ${joinList(stats.returningTitles.filter((t) => t.rank === 1).slice(1).map((t) => t.title))}.` : ''
+        }`,
+      },
+      hidden: {
+        kicker: 'Something kept coming back',
+        headline: hiddenHeadline.charAt(0).toUpperCase() + hiddenHeadline.slice(1),
+        sub: `Logged on ${count(top.days, 'day', 'days')}`,
+        caption: `One title kept coming back in ${yp}: logged on ${top.days} days. Made with After Credits.`,
+        description: `Your most-returned title was logged on ${count(top.days, 'different day', 'different days')}. Title names are hidden.`,
+      },
+    });
+  }
+
+  // A recognized series
+  const s = stats.series[0];
+  if (s && s.episodes >= 2) {
+    const headline = `One series, ${fmt(s.episodes)} different logged episodes.`;
+    scenes.push({
+      ...base,
+      id: 'series',
+      family: 'series',
+      chapter: 'A recognized series',
+      series: s.series,
+      episodes: s.episodes,
+      days: s.days,
+      copy: {
+        kicker: 'A recognized series',
+        headline,
+        sub: `${s.series} · across ${count(s.days, 'day', 'days')}`,
+        caption: `${s.series}: ${s.episodes} different episodes logged in ${yp}. Made with After Credits.`,
+        description: `${s.series} had ${count(s.episodes, 'different episode title', 'different episode titles')} logged across ${count(s.days, 'day', 'days')}. Series are recognized only from explicit season, part or limited-series markers in titles.`,
+      },
+      hidden: {
+        kicker: 'A recognized series',
+        headline,
+        sub: `Across ${count(s.days, 'day', 'days')}`,
+        caption: `One series, ${s.episodes} different episodes logged in ${yp}. Made with After Credits.`,
+        description: `One recognized series had ${count(s.episodes, 'different episode title', 'different episode titles')} across ${count(s.days, 'day', 'days')}. Title names are hidden.`,
+      },
+    });
+  }
+
+  // Ranking of returning titles (needs at least three to be a list)
+  if (stats.returningTitles.length >= 3) {
+    const ranked = stats.returningTitles.map((t) => ({ item: t, rank: t.rank }));
+    const { shown, tiedBeyond } = cutRanked(ranked, 5);
+    const rows = shown.map(({ item, rank }) => ({ rank, title: item.title, days: item.days }));
+    const headline = `${count(stats.returningTitles.length, 'title', 'titles')} came back on more than one day.`;
+    const list = rows.map((r) => `${r.rank}. ${r.title}, ${count(r.days, 'day', 'days')}`).join('; ');
+    const tieNote = tiedBeyond > 0 ? ` ${count(tiedBeyond, 'more title', 'more titles')} tied at the last rank.` : '';
+    scenes.push({
+      ...base,
+      id: 'ranking',
+      family: 'ranking',
+      chapter: 'Top returns',
+      rows,
+      tiedBeyond,
+      returning: stats.returningTitles.length,
+      copy: {
+        kicker: 'Titles that kept coming back',
+        headline,
+        sub: 'Ranked by days logged',
+        caption: `My most-returned titles of ${yp}: ${rows.slice(0, 3).map((r) => r.title).join(', ')}. Made with After Credits.`,
+        description: `${headline} ${list}.${tieNote}`,
+      },
+      hidden: {
+        kicker: 'Titles that kept coming back',
+        headline,
+        sub: 'Ranked by days logged · names hidden',
+        caption: `${stats.returningTitles.length} titles came back on more than one day in ${yp}. Made with After Credits.`,
+        description: `${headline} The top ${rows.length} were logged on ${joinList(rows.map((r) => String(r.days)))} days. Title names are hidden.`,
+      },
+    });
+  }
+
+  // Recorded playback (detailed activity only)
+  if (stats.playback && stats.playback.totalSeconds > 0) {
+    const pb = stats.playback;
+    const leaderLabels = pb.bandLeaders.map((id) => BANDS.find((b) => b.id === id)!.label.toLowerCase());
+    const headline = `${formatPlayback(pb.totalSeconds)} of recorded playback.`;
+    const sub = leaderLabels.length ? `Most sessions started ${leaderLabels.length > 1 ? `in a tie: ${joinList(leaderLabels)}` : `in the ${leaderLabels[0]}`}` : '';
+    scenes.push({
+      ...base,
+      id: 'playback',
+      family: 'playback',
+      chapter: 'Recorded playback',
+      seconds: pb.totalSeconds,
+      bands: pb.bands,
+      leaders: pb.bandLeaders,
+      copy: {
+        kicker: 'Recorded playback',
+        headline,
+        sub,
+        caption: `${formatPlayback(pb.totalSeconds)} of recorded playback in ${yp}. Made with After Credits.`,
+        description: `${headline} Session starts by local time: ${pb.bands.map((b) => `${b.label} (${b.range}) ${b.starts}`).join(', ')}. Overlapping sessions can add up, and recorded playback does not show attention or completion.`,
+      },
+      hidden: null,
+    });
+  }
+
+  // End credits: the year poster
+  {
+    const streakLen = stats.longestStreak.length;
+    const third =
+      stats.playback && stats.playback.totalSeconds > 0
+        ? (() => {
+            const h = playbackHero(stats.playback!.totalSeconds);
+            return { value: h.value, label: `${h.unit} of playback` };
+          })()
+        : streakLen >= 2
+          ? { value: fmt(streakLen), label: 'day streak' }
+          : { value: fmt(stats.distinctTitles), label: plural(stats.distinctTitles, 'logged title', 'logged titles') };
+    const featured = top ? { title: top.title, days: top.days } : stats.entries === 1 || stats.activeDays === 1 ? { title: stats.firstDay.titles[0]!, days: 1 } : null;
+    const headline = `Save your ${year} poster.`;
+    const facts = `${count(stats.activeDays, 'active day', 'active days')}, ${count(stats.entries, unit.one, unit.many)}, ${third.value} ${third.label}`;
+    scenes.push({
+      ...base,
+      id: 'poster',
+      family: 'poster',
+      chapter: 'Your poster',
+      activeDays: stats.activeDays,
+      entries: stats.entries,
+      distinctTitles: stats.distinctTitles,
+      third,
+      featured,
+      activeDates: stats.activeDates,
+      months: stats.months,
+      monthLeaders: stats.monthLeaders,
+      copy: {
+        kicker: 'End credits',
+        headline,
+        sub: facts,
+        caption: `My ${yp} after the credits: ${facts}${featured ? `. ${featured.title}${featured.days > 1 ? ` logged on ${featured.days} days` : ''}` : ''}. Made with After Credits.`,
+        description: `Year poster for ${yp}: ${facts}.${featured ? ` Featured title: ${featured.title}${featured.days > 1 ? `, logged on ${featured.days} days` : ''}.` : ''}`,
+      },
+      hidden: featured
+        ? {
+            kicker: 'End credits',
+            headline,
+            sub: facts,
+            caption: `My ${yp} after the credits: ${facts}, ${count(stats.distinctTitles, 'logged title', 'logged titles')}. Made with After Credits.`,
+            description: `Year poster for ${yp}: ${facts}, ${count(stats.distinctTitles, 'logged title', 'logged titles')}. Title names are hidden.`,
+          }
+        : null,
+    });
+  }
+
+  return scenes;
+}
+
+/** The one personal finding that leads the recap home. */
+export function leadFinding(stats: YearStats): { value: string; label: string; line: string } {
+  const unit = unitFor(stats.kind);
+  if (stats.longestStreak.length >= 3) {
+    const run = stats.longestStreak.runs[0]!;
+    return { value: fmt(stats.longestStreak.length), label: 'days in a row', line: `Your longest run: ${formatRange(run.start, run.end)}.` };
+  }
+  return {
+    value: fmt(stats.activeDays),
+    label: plural(stats.activeDays, 'day with something on', 'days with something on'),
+    line: `${count(stats.entries, unit.one, unit.many)} and ${count(stats.distinctTitles, 'logged title', 'logged titles')}.`,
+  };
+}

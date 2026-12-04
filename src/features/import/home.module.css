@@ -1,0 +1,216 @@
+.hero {
+  display: grid;
+  gap: 40px;
+  align-items: center;
+  padding: clamp(12px, 4vw, 48px) 0 24px;
+}
+
+@media (min-width: 860px) {
+  .hero {
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 56px;
+    min-height: calc(100dvh - 160px);
+  }
+}
+
+.copy {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: clamp(3.4rem, 13vw, 7.4rem);
+  line-height: 0.86;
+  letter-spacing: 0.005em;
+}
+
+.title span {
+  display: block;
+  color: var(--vermilion);
+}
+
+.lede {
+  font-size: clamp(1.1rem, 2.6vw, 1.3rem);
+  max-width: 34ch;
+  color: var(--cream-soft);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .actions :global(.btn) {
+    flex: 1 1 100%;
+  }
+}
+
+.assure {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 0.98rem;
+  color: var(--cream-soft);
+  max-width: 44ch;
+}
+
+.assure svg {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: var(--lilac);
+  flex: none;
+}
+
+.assure strong {
+  color: var(--cream);
+}
+
+.helpLink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-weight: 700;
+  color: var(--lilac);
+}
+
+.resume {
+  margin-top: 4px;
+}
+
+.art {
+  display: grid;
+  justify-items: center;
+}
+
+.ticketFigure {
+  margin: 0;
+  width: min(380px, 86vw);
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  animation: settle 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(28px) rotate(-3deg);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-2deg);
+  }
+}
+
+.ticket {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 420 / 640;
+  filter: drop-shadow(0 30px 60px rgba(0, 0, 0, 0.45));
+}
+
+.ticketPaper {
+  fill: var(--cream);
+}
+
+.svgMark {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 26px;
+}
+
+.svgYear {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 128px;
+}
+
+.svgBig {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 120px;
+}
+
+.svgLabel {
+  font-family: var(--font-text);
+  font-weight: 800;
+  font-size: 24px;
+}
+
+.svgTitle {
+  font-family: var(--font-text);
+  font-weight: 800;
+  font-size: 24px;
+}
+
+.svgSmall {
+  font-family: var(--font-text);
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.svgStat {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 56px;
+}
+
+.caption {
+  font-size: 0.85rem;
+  color: var(--cream-soft);
+}
+
+.steps ol {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 760px) {
+  .steps ol {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.steps li {
+  position: relative;
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--charcoal-2);
+  border: 1px solid var(--cream-faint);
+  display: grid;
+  gap: 8px;
+}
+
+.steps h3 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 1.8rem;
+}
+
+.steps p {
+  color: var(--cream-soft);
+}
+
+.stepNum {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--lilac);
+  color: var(--charcoal);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.4rem;
+}
