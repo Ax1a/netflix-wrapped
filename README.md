@@ -75,13 +75,14 @@ Wrapflix uses Next.js App Router, TypeScript, and CSS Modules. A Web Worker pars
 | `pnpm build` | Generate the static site in `out/` and its Cloudflare Pages `_headers` file |
 | `pnpm start` | Serve the production build locally on port 3000 |
 | `pnpm preview:functions` | Build and serve the site with its Cloudflare functions on port 8788 |
-| `pnpm run deploy` | Build and deploy to the `wrapflix` Cloudflare Pages project (production) |
+| `pnpm run deploy` | Build, deploy to the `wrapflix` Cloudflare Pages project (production), and check the new deployment |
+| `pnpm deploy:check <url>` | Check that a deployment’s ratings counter and poster artwork respond |
 
 For a production preview, stop the development server before running `pnpm build` and `pnpm start`.
 
 ### Deploying
 
-The site runs on Cloudflare Pages as the `wrapflix` project (https://wrapflix.pages.dev). Sign in once with `npx wrangler login`, then run `pnpm run deploy` from `main`. Project settings and bindings live in `wrangler.jsonc`; secrets such as the TMDB token are set with `npx wrangler pages secret put TMDB_READ_ACCESS_TOKEN --project-name wrapflix`.
+The site runs on Cloudflare Pages as the `wrapflix` project (https://wrapflix.pages.dev). Sign in once with `npx wrangler login`, then run `pnpm run deploy` from `main`. Project settings and bindings live in `wrangler.jsonc`; secrets such as the TMDB token are set with `npx wrangler pages secret put TMDB_READ_ACCESS_TOKEN --project-name wrapflix`. After uploading, the deploy script calls the new deployment’s `/api/stats` and `/api/artwork` and fails if either reports `"available":false`. The deployment is live by then, so run `pnpm run deploy` again, and if it still fails, check the bindings and secrets.
 
 Font licenses and credits for the original artwork, soundtrack, and sample history are listed in the [asset manifest](public/licenses/ASSETS.txt).
 
