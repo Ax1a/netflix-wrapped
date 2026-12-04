@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "sample": "node scripts/make-sample.mjs",
-    "preview:functions": "pnpm build && npx --yes wrangler@4 pages dev out --port 8788 --d1 STATS_DB"
+    "preview:functions": "pnpm build && npx --yes wrangler@4 pages dev --port 8788",
+    "deploy": "pnpm build && npx --yes wrangler@4 pages deploy --branch main"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "5.3.0",

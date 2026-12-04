@@ -1,0 +1,15 @@
+// Cloudflare Pages settings for Wrapflix. `wrangler pages deploy` and `wrangler pages dev` read this file.
+// Secrets such as TMDB_READ_ACCESS_TOKEN are not kept here: set them with `wrangler pages secret put`.
+{
+  "name": "wrapflix",
+  "pages_build_output_dir": "./out",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      // Public ratings counter (functions/api/stats.ts).
+      "binding": "STATS_DB",
+      "database_name": "wrapflix-stats",
+      "database_id": "a0e606ad-6e8f-4bb4-a49e-85e8cc317798"
+    }
+  ]
+}
