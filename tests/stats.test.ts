@@ -41,7 +41,9 @@ describe('worked example (plan §2 acceptance)', () => {
 
   it('builds the storyboard and a poster that uses the same values', () => {
     const scenes = buildScenes(s, { currentYear: 2027 });
-    expect(scenes.map((x) => x.id)).toEqual(['opener', 'calendar', 'streak', 'months', 'day', 'title', 'series', 'poster']);
+    expect(scenes.map((x) => x.id)).toEqual(['opener', 'calendar', 'streak', 'months', 'weekday', 'day', 'title', 'series', 'poster']);
+    expect(scenes.map((x) => x.episode)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(scenes.every((x) => x.episodes === 9 && x.sfx.startsWith('['))).toBe(true);
     expect(scenes[0]!.copy.headline).toBe('Your 2026 in five entries.');
     const poster = scenes.at(-1)!;
     expect(poster.family).toBe('poster');

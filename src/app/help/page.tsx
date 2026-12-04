@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
 import styles from '../content.module.css';
 
-export const metadata: Metadata = { title: 'Get your viewing history · After Credits' };
+export const metadata: Metadata = { title: 'Get your viewing history · Wrapflix' };
 
 export default function HelpPage() {
   return (
@@ -75,7 +75,7 @@ export default function HelpPage() {
             <li>One UTF-8 CSV at a time, up to 10 MB and 50,000 rows. Titles longer than 2,048 characters are skipped.</li>
             <li>If every date in a file could be day-first or month-first, we ask once which it is.</li>
             <li>A date cannot tell us the order in which titles were played on that day.</li>
-            <li>Genres, cast, ratings and artwork are not part of the export, so covers here are original procedural art.</li>
+            <li>Choose “Show movie and TV posters” in Episodes to look up matching artwork using TMDB.</li>
             <li>Posters are PNG images. Animated video export is not available yet.</li>
           </ul>
         </section>

@@ -12,8 +12,10 @@ import { storyTheme } from '@/rendering/storyThemes';
 import { THEMES, THEME_ORDER } from '@/rendering/tokens';
 import { FilePickButton } from '../import/FilePickButton';
 import { ImportFlow } from '../import/ImportFlow';
+import { SaveHistoryToggle } from '../import/SaveHistoryToggle';
 import { playSample } from '../import/importer';
 import { dispatch, useScenes, useSession } from '../recap/session';
+import { openStory } from '../recap/StoryPlayer';
 import styles from './studio.module.css';
 
 interface Prepared {
@@ -37,7 +39,7 @@ export function StudioScreen() {
   const ids = useId();
 
   const scene = scenes.find((s) => s.id === studio.sceneId) ?? scenes.find((s) => s.id === 'poster') ?? scenes[0];
-  const themeId = studio.theme ?? (scene ? storyTheme(scene) : 'auditorium');
+  const themeId = studio.theme ?? (scene ? storyTheme(scene) : 'primetime');
   const theme = THEMES[themeId];
   const preset = PRESETS[studio.preset];
   const hideTitles = !studio.showTitles;
@@ -67,7 +69,7 @@ export function StudioScreen() {
     renderPng({ scene, preset: studio.preset, theme, hideTitles })
       .then((blob) => {
         if (!live) return;
-        const name = `after-credits-${scene.year}${scene.id === 'poster' ? '' : `-${scene.id}`}-${studio.preset}.png`;
+        const name = `wrapflix-${scene.year}${scene.id === 'poster' ? '' : `-${scene.id}`}-${studio.preset}.png`;
         const file = new File([blob], name, { type: 'image/png' });
         const next = { key, file, url: URL.createObjectURL(blob) };
         preparedRef.current = next;
@@ -106,13 +108,16 @@ export function StudioScreen() {
       <>
         <SiteHeader />
         <main id="main" className={`page ${styles.empty}`}>
-          <p className="eyebrow">Poster studio</p>
+          <p className={styles.kicker}>
+            <span className="slate">Studio</span>
+          </p>
           <h1 className={styles.h1}>Nothing to print yet.</h1>
           <p className="muted">Choose your history or play the sample, then come back to make a post.</p>
+          <SaveHistoryToggle />
           <div className={styles.row}>
-            <FilePickButton className="btn btn-primary">Choose my history</FilePickButton>
-            <button type="button" className="btn btn-ghost" onClick={() => void playSample()}>
-              Play a sample
+            <FilePickButton className="btn btn-play">Play my year</FilePickButton>
+            <button type="button" className="btn btn-secondary" onClick={() => void playSample()}>
+              Watch a sample
             </button>
           </div>
         </main>
@@ -147,7 +152,7 @@ export function StudioScreen() {
   const back = () => {
     if (studio.from === 'story') {
       const i = scenes.findIndex((s) => s.id === scene.id);
-      dispatch({ type: 'player/open', index: i >= 0 ? i : 0 });
+      openStory(i >= 0 ? i : 0);
     }
     router.push('/recap');
   };
@@ -160,11 +165,15 @@ export function StudioScreen() {
           <button type="button" className="link-button" onClick={back}>
             ← {studio.from === 'story' ? 'Back to the story' : 'Back to your recap'}
           </button>
+          <p className={styles.kicker}>
+            <span className="slate">Studio</span>
+            <span>Poster sizes for stories and feeds</span>
+          </p>
           <h1 className={styles.h1}>Make a post</h1>
         </div>
 
         <div className={styles.layout}>
-          <figure className={styles.stagePaper} data-preset={studio.preset}>
+          <figure className={`grain ${styles.stagePaper}`} data-preset={studio.preset} style={{ '--mood': theme.bg } as React.CSSProperties}>
             <div className={styles.previewWrap} style={{ aspectRatio: `${preset.width} / ${preset.height}` }}>
               <SceneCanvas scene={scene} preset={studio.preset} theme={theme} hideTitles={hideTitles} className={styles.preview} />
             </div>
@@ -179,7 +188,7 @@ export function StudioScreen() {
           <div className={styles.controls}>
             <div className={styles.field}>
               <label htmlFor={`${ids}-chapter`} className={styles.label}>
-                Chapter
+                Episode
               </label>
               <select
                 id={`${ids}-chapter`}
@@ -190,9 +199,9 @@ export function StudioScreen() {
                   dispatch({ type: 'studio/set', patch: { sceneId: e.target.value, theme: studio.theme ?? (next ? storyTheme(next) : null) } });
                 }}
               >
-                {scenes.map((s) => (
+                {scenes.map((s, i) => (
                   <option key={s.id} value={s.id}>
-                    {s.id === 'poster' ? `Year poster` : s.chapter}
+                    {`E${i + 1} · ${s.chapter}${s.id === 'poster' ? ' (year poster)' : ''}`}
                   </option>
                 ))}
               </select>
@@ -227,7 +236,11 @@ export function StudioScreen() {
                   return (
                     <label key={id} className={styles.swatch} title={t.label}>
                       <input type="radio" name={`${ids}-theme`} checked={themeId === id} onChange={() => dispatch({ type: 'studio/set', patch: { theme: id } })} />
-                      <span className={styles.swatchChip} style={{ background: t.bg, color: t.ink, borderColor: t.lead }} aria-hidden="true">
+                      <span
+                        className={styles.swatchChip}
+                        style={{ '--sw-bg': t.bg, '--sw-ink': t.ink, '--sw-lead': t.lead, '--sw-cut': t.cut } as React.CSSProperties}
+                        aria-hidden="true"
+                      >
                         Aa
                       </span>
                       <span className={styles.swatchName}>{t.label}</span>
@@ -241,7 +254,7 @@ export function StudioScreen() {
               <input type="checkbox" checked={studio.showTitles} onChange={(e) => dispatch({ type: 'studio/set', patch: { showTitles: e.target.checked } })} />
               <span>
                 <strong>Show title names</strong>
-                <small>Turn off to replace titles, title art and captions with totals and generic artwork.</small>
+                <small>Turn off to use aggregate stats and captions.</small>
               </span>
             </label>
 
@@ -256,7 +269,7 @@ export function StudioScreen() {
                 </button>
               )}
               {canShare && (
-                <button type="button" className="btn btn-light" onClick={() => void share()} disabled={!ready}>
+                <button type="button" className="btn btn-secondary" onClick={() => void share()} disabled={!ready}>
                   Share image
                 </button>
               )}

@@ -1,25 +1,55 @@
-/* After Credits design tokens (mirrors src/rendering/tokens.ts). */
+/* Wrapflix design tokens (mirrors src/rendering/tokens.ts). */
 :root {
-  --charcoal: #151317;
-  --charcoal-2: #1f1c22;
-  --charcoal-3: #2a2630;
-  --cream: #fff2d8;
-  --cream-soft: #d9cfbf;
-  --cream-faint: rgba(255, 242, 216, 0.14);
-  --vermilion: #ff634d;
-  --lilac: #c9b6ff;
-  --paper-ink: #151317;
-  --paper-soft: #4a4450;
+  --black: #0b0b0b;
+  --page-bg: #141414;
+  --surface: #1f1f1f;
+  --surface-2: #2a2a2a;
+  --surface-3: #363636;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.28);
+  --white: #ffffff;
+  --grey: #b3b3b3;
+  --grey-2: #8c8c8c;
+  --red: #e50914;
+  --red-hover: #f6121d;
+  /* Season Mode moods: closed-caption amber, late-night navy, newsprint cream. */
+  --amber: #ffb547;
+  --navy: #0b1230;
+  --navy-2: #141b42;
+  --cream: #f2eadb;
+  --ink: #141414;
 
-  --font-display: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif;
-  --font-text: 'Bricolage Grotesque Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-brand: 'Bebas Neue', 'Arial Narrow', Impact, sans-serif;
+  --font-serif: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
+  --font-text: 'Figtree Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, 'Cascadia Mono', Menlo, monospace;
 
-  --radius: 18px;
-  --radius-lg: 28px;
+  --radius-sm: 6px;
+  --radius: 12px;
+  --radius-lg: 20px;
   --tap: 48px;
-  --page: min(1120px, 100% - 40px);
+  --gutter: clamp(16px, 4vw, 56px);
+  /* One content column: the header, page copy and edge-to-edge rows all line up on it. */
+  --max: 1440px;
+  --page: min(var(--max), 100% - var(--gutter) * 2);
+  /* Inline padding that puts a full-width row's content on that same column. */
+  --edge: max(var(--gutter), (100% - var(--max)) / 2);
+  /* Vertical rhythm between page sections and inside them. */
+  --section-gap: clamp(56px, 7vw, 104px);
+  --stack: clamp(16px, 2vw, 24px);
+  /* The sticky header overlaps the top of each page; pages without a billboard start below it. */
+  --header-h: 68px;
+  --page-top: calc(var(--header-h) + clamp(28px, 5vw, 64px));
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: dark;
+}
+
+/* Phones: the nav wraps onto a second header row. */
+@media (max-width: 760px) {
+  :root {
+    --header-h: 88px;
+  }
 }
 
 *,
@@ -31,20 +61,24 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  background: var(--page-bg);
+}
+
+/* No page scrolling behind a full-screen dialog. */
+html:has(dialog[open]) {
+  overflow: hidden;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
-  background:
-    radial-gradient(1200px 700px at 85% -10%, rgba(201, 182, 255, 0.16), transparent 60%),
-    radial-gradient(900px 600px at -10% 110%, rgba(255, 99, 77, 0.1), transparent 60%),
-    var(--charcoal);
-  color: var(--cream);
+  background: var(--page-bg);
+  color: var(--white);
   font-family: var(--font-text);
   font-size: 1.0625rem;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 img,
@@ -80,8 +114,13 @@ textarea {
   color: inherit;
 }
 
+::selection {
+  background: var(--red);
+  color: var(--white);
+}
+
 :focus-visible {
-  outline: 3px solid var(--lilac);
+  outline: 3px solid var(--white);
   outline-offset: 3px;
   border-radius: 6px;
 }
@@ -92,10 +131,10 @@ textarea {
   top: -60px;
   z-index: 100;
   padding: 10px 16px;
-  background: var(--cream);
-  color: var(--charcoal);
-  border-radius: 999px;
-  font-weight: 700;
+  background: var(--white);
+  color: var(--black);
+  border-radius: 6px;
+  font-weight: 800;
 }
 .skip-link:focus {
   top: 12px;
@@ -118,85 +157,136 @@ textarea {
   margin-inline: auto;
 }
 
+/* Small uppercase label in the monospaced face. */
 .eyebrow {
-  font-family: var(--font-text);
+  font-family: var(--font-mono);
   font-weight: 700;
-  font-size: 0.875rem;
-  letter-spacing: 0.08em;
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--lilac);
+  color: var(--grey);
 }
 
+/* Seventies TV-guide serif for headlines; .italic for the "Starring You" voice. */
 .display {
-  font-family: var(--font-display);
+  font-family: var(--font-serif);
   font-weight: 800;
-  letter-spacing: 0.005em;
+  letter-spacing: -0.015em;
+  line-height: 1;
+}
+.italic {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+}
+
+.brand {
+  font-family: var(--font-brand);
+  font-weight: 400;
+  letter-spacing: 0.02em;
   line-height: 0.9;
 }
 
-/* Buttons: 48 px targets, visible focus, charcoal lettering on bright fills. */
+/* Section titles above rows, like a streaming home page. */
+.row-title {
+  font-family: var(--font-text);
+  font-weight: 800;
+  font-size: clamp(1.15rem, 1rem + 0.6vw, 1.5rem);
+  letter-spacing: -0.01em;
+}
+
+/* Buttons: 48 px targets and a visible focus ring. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   min-height: var(--tap);
-  padding: 0 24px;
-  border-radius: 999px;
+  padding: 0 26px;
+  border-radius: var(--radius-sm);
   border: 2px solid transparent;
-  font-weight: 700;
+  font-weight: 800;
   font-size: 1.0625rem;
   text-decoration: none;
   cursor: pointer;
   transition:
-    transform 160ms ease,
+    transform 160ms var(--ease-out),
     background-color 160ms ease,
-    border-color 160ms ease;
+    border-color 160ms ease,
+    opacity 160ms ease;
   white-space: nowrap;
 }
+.btn svg {
+  flex: none;
+}
 .btn:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 .btn[disabled],
 .btn[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* "Play": white fill, black lettering. */
+.btn-play,
+.btn-light {
+  background: var(--white);
+  color: var(--black);
+}
+.btn-play:hover,
+.btn-light:hover {
+  background: rgba(255, 255, 255, 0.78);
+}
+/* "More info": translucent grey. */
+.btn-secondary,
+.btn-ink {
+  background: rgba(109, 109, 110, 0.7);
+  color: var(--white);
+}
+.btn-secondary:hover,
+.btn-ink:hover {
+  background: rgba(109, 109, 110, 0.45);
+}
 .btn-primary {
-  background: var(--vermilion);
-  color: var(--charcoal);
+  background: var(--red);
+  color: var(--white);
 }
 .btn-primary:hover {
-  background: #ff7a66;
+  background: var(--red-hover);
 }
-.btn-light {
-  background: var(--cream);
-  color: var(--charcoal);
+.btn-amber {
+  background: var(--amber);
+  color: var(--black);
+}
+.btn-amber:hover {
+  background: #ffc670;
 }
 .btn-ghost {
   background: transparent;
-  border-color: rgba(255, 242, 216, 0.4);
-  color: var(--cream);
+  border-color: var(--line-strong);
+  color: var(--white);
 }
 .btn-ghost:hover {
-  border-color: var(--cream);
-}
-.btn-ink {
-  background: var(--charcoal);
-  color: var(--cream);
+  border-color: var(--white);
 }
 .btn-small {
   min-height: 44px;
   padding: 0 18px;
   font-size: 0.975rem;
 }
+.btn-round {
+  width: var(--tap);
+  padding: 0;
+  border-radius: 50%;
+}
 .btn-danger {
   background: transparent;
-  border-color: rgba(255, 99, 77, 0.6);
-  color: #ffb3a8;
+  border-color: rgba(229, 9, 20, 0.7);
+  color: #ff8a90;
 }
 .btn-danger:hover {
-  border-color: var(--vermilion);
+  border-color: var(--red);
+  color: var(--white);
 }
 .link-button {
   background: none;
@@ -207,34 +297,97 @@ textarea {
   text-decoration: underline;
   text-underline-offset: 0.18em;
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .card {
-  background: var(--charcoal-2);
-  border: 1px solid var(--cream-faint);
+  background: var(--surface);
   border-radius: var(--radius-lg);
   padding: clamp(20px, 4vw, 32px);
 }
 
-.paper {
-  background: var(--cream);
-  color: var(--paper-ink);
-}
-
 .muted {
-  color: var(--cream-soft);
+  color: var(--grey);
 }
 
 .notice {
-  border-left: 4px solid var(--lilac);
+  border-left: 4px solid var(--amber);
   padding: 10px 14px;
-  background: rgba(201, 182, 255, 0.08);
-  border-radius: 0 12px 12px 0;
+  background: rgba(255, 181, 71, 0.08);
+  border-radius: 0 10px 10px 0;
 }
 .notice.error {
-  border-color: var(--vermilion);
-  background: rgba(255, 99, 77, 0.1);
+  border-color: var(--red);
+  background: rgba(229, 9, 20, 0.12);
+}
+
+/* Little rectangular tags ("NEW", "PRIVATE", "TOP 10"). */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.tag-red {
+  background: var(--red);
+  color: var(--white);
+}
+.tag-amber {
+  background: var(--amber);
+  color: var(--black);
+}
+.tag-outline {
+  border: 1px solid var(--line-strong);
+  color: var(--grey);
+}
+
+/* The episode slate: a cut-paper tab like "S26 · E03". */
+.slate {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px 1px;
+  border-radius: 3px;
+  background: var(--red);
+  color: var(--white);
+  font-family: var(--font-brand);
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* A closed caption: white on a black box, the way subtitles sit on screen. */
+.cc {
+  display: inline-block;
+  padding: 3px 10px;
+  background: #000;
+  color: var(--white);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+/* Film grain over a surface; decorative only. */
+.grain {
+  position: relative;
+  isolation: isolate;
+}
+.grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.09;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
 }
 
 .stack > * + * {

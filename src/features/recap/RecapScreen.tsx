@@ -6,18 +6,16 @@ import { formatRange } from '@/domain/history/dates';
 import { deviceTimeZone, listTimeZones } from '@/domain/history/timezone';
 import { leadFinding } from '@/domain/story/buildScenes';
 import { count, fmt, unitFor } from '@/domain/story/format';
-import { setRemember } from '@/platform/storage';
-import { broadcast } from '@/platform/broadcast';
-import { memoryRecap } from '@/platform/storage';
 import { storyTheme } from '@/rendering/storyThemes';
 import { THEMES } from '@/rendering/tokens';
 import { SceneCanvas } from '@/components/SceneCanvas';
 import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
 import { FilePickButton } from '../import/FilePickButton';
 import { ImportFlow, ValidationList } from '../import/ImportFlow';
-import { canRecompute, clearEverything, playSample, recompute } from '../import/importer';
+import { SaveHistoryToggle } from '../import/SaveHistoryToggle';
+import { clearEverything, playSample, recompute } from '../import/importer';
 import { dispatch, selectStats, store, useScenes, useSession } from './session';
-import { StoryPlayer } from './StoryPlayer';
+import { StoryPlayer, openStory } from './StoryPlayer';
 import { HowWeCounted, TextSummary } from './TextSummary';
 import styles from './recap.module.css';
 
@@ -46,13 +44,16 @@ export function RecapScreen() {
 function EmptyRecap() {
   return (
     <section className={`page ${styles.empty}`}>
-      <p className="eyebrow">No recap open</p>
-      <h1 className={styles.h1}>Choose a history to begin.</h1>
-      <p className="muted">Nothing is stored unless you choose to remember a recap on this device.</p>
+      <p className={styles.kicker}>
+        <span className="slate">Off air</span>
+      </p>
+      <h1 className={styles.h1}>Nothing&rsquo;s on yet.</h1>
+      <p className="muted">Choose your viewing-history file to start your season. Local saving lets you reopen your CSV and recap from this browser.</p>
+      <SaveHistoryToggle className={styles.toggle} />
       <div className={styles.row}>
-        <FilePickButton className="btn btn-primary">Choose my history</FilePickButton>
-        <button type="button" className="btn btn-ghost" onClick={() => void playSample()}>
-          Play a sample
+        <FilePickButton className="btn btn-play">Play my year</FilePickButton>
+        <button type="button" className="btn btn-secondary" onClick={() => void playSample()}>
+          Watch a sample
         </button>
       </div>
     </section>
@@ -67,22 +68,26 @@ function YearChooser() {
   const selected = recap.years.find((y) => y.year === year) ?? recap.years[0]!;
   return (
     <section className={`page ${styles.chooser}`} aria-labelledby="year-title">
-      <p className="eyebrow">{recap.source === 'sample' ? 'Sample history' : 'Your history'}</p>
+      <p className={styles.kicker}>
+        <span className="slate">{recap.source === 'sample' ? 'Sample' : 'Your history'}</span>
+        <span>{recap.years.length} seasons available</span>
+      </p>
       <h1 id="year-title" className={styles.h1}>
-        Choose a year
+        Choose a season
       </h1>
       <p className="muted">
-        Selected: {selected.year} · recorded {formatRange(selected.first, selected.last)}
-        {selected.year >= current ? ' · your year so far' : ''}
+        Selected: Season {selected.year} · recorded {formatRange(selected.first, selected.last)}
+        {selected.year >= current ? ' · still airing' : ''}
       </p>
       <fieldset className={styles.years}>
         <legend className="visually-hidden">Years with viewing history</legend>
         {recap.years.map((y) => (
           <label key={y.year} className={styles.yearOption}>
             <input type="radio" name="year" checked={y.year === selected.year} onChange={() => dispatch({ type: 'year/select', year: y.year })} />
+            <span className={styles.yearSeason}>Season</span>
             <span className={styles.yearNum}>{y.year}</span>
             <span className={styles.yearMeta}>
-              <strong>{y.year >= current ? 'Your year so far' : count(y.count, unit.one, unit.many)}</strong>
+              <strong>{y.year >= current ? 'Still airing' : count(y.count, unit.one, unit.many)}</strong>
               <span>
                 {y.year >= current ? `${count(y.count, unit.one, unit.many)} · ` : ''}
                 {formatRange(y.first, y.last, true)}
@@ -93,12 +98,15 @@ function YearChooser() {
       </fieldset>
       <div className={styles.row}>
         <button type="button" className="btn btn-primary" onClick={() => dispatch({ type: 'year/confirm' })}>
-          Show my {selected.year}
+          Watch season {selected.year}
         </button>
       </div>
     </section>
   );
 }
+
+/** The billboard's key art: three of the viewer's own episodes, fanned out. */
+const KEY_ART = ['streak', 'opener', 'title'];
 
 function RecapHome() {
   const recap = useSession((s) => s.recap)!;
@@ -112,32 +120,55 @@ function RecapHome() {
   const partial = stats.year >= current;
   const lead = leadFinding(stats);
   const unit = unitFor(stats.kind);
+  const art = KEY_ART.map((id) => scenes.find((s) => s.id === id)).filter((s): s is NonNullable<typeof s> => !!s);
+  const fan = art.length === 3 ? art : scenes.slice(0, 3);
 
   return (
     <>
-      <section className={`page ${styles.hero}`}>
-        <div className={styles.heroCopy}>
-          <p className="eyebrow">
-            {recap.source === 'sample' ? 'Sample recap · invented titles · ' : ''}
-            {partial ? `Your ${stats.year} so far` : `Your ${stats.year}`}
+      <section className={`grain ${styles.billboard}`} aria-labelledby="season-title">
+        <div className={styles.art} aria-hidden="true">
+          <div className={styles.fan}>
+            {fan.map((scene, i) => (
+              <div key={scene.id} className={styles.fanCard} style={{ '--i': i - 1 } as React.CSSProperties}>
+                <SceneCanvas scene={scene} preset="story" theme={THEMES[storyTheme(scene)]} showArtwork />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className={styles.shade} aria-hidden="true" />
+        <div className={`page ${styles.heroCopy}`}>
+          <p className={styles.kicker}>
+            <span className="slate">S{String(stats.year).slice(-2)}</span>
+            <span>
+              {recap.source === 'sample' ? 'Sample season · invented titles' : partial ? `Season ${stats.year} · still airing` : `Season ${stats.year}`}
+            </span>
           </p>
-          <h1 className={styles.lead}>
+          <h1 id="season-title" className={styles.lead}>
             <span className={styles.leadNum}>{lead.value}</span>
             <span className={styles.leadLabel}>{lead.label}</span>
           </h1>
           <p className={styles.leadLine}>{lead.line}</p>
+          <p className={styles.meta}>
+            <span className={styles.match}>100% you</span>
+            <span>{stats.year}</span>
+            <span>{count(scenes.length, 'episode', 'episodes')}</span>
+            <span className={styles.badge}>CC</span>
+          </p>
           <div className={styles.row}>
-            <button ref={playBtn} type="button" className="btn btn-primary" onClick={() => dispatch({ type: 'player/open', index: 0 })}>
-              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-                <path d="M5 3l12 7-12 7V3Z" fill="currentColor" />
+            <button ref={playBtn} type="button" className="btn btn-play" onClick={() => openStory(0)}>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                <path d="M6 4v16l14-8z" fill="currentColor" />
               </svg>
-              Play my recap
+              Play
             </button>
             <Link
               href="/studio"
-              className="btn btn-ghost"
+              className="btn btn-secondary"
               onClick={() => dispatch({ type: 'studio/set', patch: { sceneId: 'poster', theme: null, from: 'recap' } })}
             >
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+              </svg>
               Make a post
             </Link>
             <button
@@ -159,23 +190,33 @@ function RecapHome() {
         </div>
       </section>
 
-      <section className={`page ${styles.rail}`} aria-labelledby="chapters-title">
-        <h2 id="chapters-title" className={styles.h2}>
-          Chapters
-        </h2>
-        <ul className={styles.chapters}>
+      <section className={styles.rail} aria-labelledby="chapters-title">
+        <div className="page">
+          <h2 id="chapters-title" className="row-title">
+            Episodes
+          </h2>
+          {recap.source !== 'sample' && <ArtworkOption />}
+        </div>
+        <ol className={styles.chapters}>
           {scenes.map((scene, i) => (
             <li key={scene.id}>
-              <button type="button" className={styles.chapter} onClick={() => dispatch({ type: 'player/open', index: i })}>
-                <SceneCanvas scene={scene} preset="story" theme={THEMES[storyTheme(scene)]} className={styles.thumb} />
+              <button type="button" className={styles.chapter} onClick={() => openStory(i)}>
+                <span className={styles.thumbWrap}>
+                  <SceneCanvas scene={scene} preset="story" theme={THEMES[storyTheme(scene)]} className={styles.thumb} showArtwork />
+                  <span className={styles.thumbPlay} aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M8 5v14l11-7z" fill="currentColor" />
+                    </svg>
+                  </span>
+                </span>
                 <span className={styles.chapterLabel}>
                   <span className="visually-hidden">Play from </span>
-                  {scene.chapter}
+                  <span className={styles.chapterE}>E{i + 1}</span> {scene.chapter}
                 </span>
               </button>
             </li>
           ))}
-        </ul>
+        </ol>
       </section>
 
       <section className={`page ${styles.section}`} aria-labelledby="summary-title">
@@ -191,11 +232,47 @@ function RecapHome() {
   );
 }
 
+function ArtworkOption() {
+  const artwork = useSession((s) => s.artwork);
+  const [checking, setChecking] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+
+  const toggle = async (on: boolean) => {
+    setUnavailable(false);
+    if (!on) {
+      dispatch({ type: 'artwork/set', on: false });
+      return;
+    }
+    const { generation } = store.getState();
+    setChecking(true);
+    try {
+      const response = await fetch('/api/artwork', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+      if (!response.ok || !(await response.json()).available) throw new Error('Artwork unavailable');
+      if (store.getState().generation === generation) dispatch({ type: 'artwork/set', on: true });
+    } catch {
+      setUnavailable(true);
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <div className={styles.artworkOption}>
+      <label className={styles.toggle}>
+        <input type="checkbox" checked={artwork} disabled={checking} onChange={(event) => void toggle(event.target.checked)} />
+        <span>
+          <strong>Show movie and TV posters</strong>
+          <small>Wrapflix sends the titles used for artwork to TMDB when this is on.</small>
+        </span>
+      </label>
+      {unavailable && <p role="status" className="muted">TMDB artwork is unavailable on this host.</p>}
+    </div>
+  );
+}
+
 function DataControls() {
   const recap = useSession((s) => s.recap)!;
-  const remember = useSession((s) => s.remember);
   const note = useSession((s) => s.storageNote);
-  const year = useSession((s) => s.year);
   const [confirming, setConfirming] = useState(false);
   const [cleared, setCleared] = useState(false);
   const [tz, setTz] = useState(() => recap.settings.timeZone ?? deviceTimeZone());
@@ -205,14 +282,6 @@ function DataControls() {
   useEffect(() => {
     if (confirming) clearBtn.current?.focus();
   }, [confirming]);
-
-  const toggleRemember = async (on: boolean) => {
-    const s = store.getState();
-    const stored = s.recap ? memoryRecap(s.recap.id) : null;
-    const ok = await setRemember(on, on && stored && s.recap?.source !== 'sample' ? { recap: stored, validation: s.recap!.validation, year } : undefined);
-    dispatch({ type: 'remember/set', on: on && ok, note: on && !ok ? 'This browser did not allow storage, so your recap will only last until you close the tab.' : null });
-    broadcast({ type: 'remember', on: on && ok });
-  };
 
   return (
     <section className={`page ${styles.section}`} aria-labelledby="data-title">
@@ -230,7 +299,7 @@ function DataControls() {
             )}
             <FilePickButton className="btn btn-ghost btn-small">Choose another file</FilePickButton>
           </div>
-          {recap.kind === 'detailed' && canRecompute(recap.kind) && (
+          {recap.kind === 'detailed' && recap.sourceFile && (
             <div className={styles.tzRow}>
               <label htmlFor="tz-change">Time zone</label>
               <select id="tz-change" value={tz} onChange={(e) => setTz(e.target.value)}>
@@ -267,16 +336,8 @@ function DataControls() {
 
         <div className="card stack">
           <h3 className={styles.h3}>Keep or clear</h3>
-          <label className={styles.toggle}>
-            <input type="checkbox" checked={remember} onChange={(e) => void toggleRemember(e.target.checked)} />
-            <span>
-              <strong>Remember my recap on this device</strong>
-              <small>
-                Saves the calculated recap (never your file) in this browser for up to 30 days, so it reopens after a reload. Anyone using this browser profile could see it. Up
-                to five recaps are kept.
-              </small>
-            </span>
-          </label>
+          <SaveHistoryToggle className={styles.toggle} />
+          <p className="muted">This browser keeps up to five CSVs and recaps for 30 days. Anyone using this browser profile can open them. Turning off local saving removes saved copies.</p>
           {note && <p className="notice">{note}</p>}
           {!confirming ? (
             <button type="button" className="btn btn-danger btn-small" onClick={() => setConfirming(true)}>
@@ -288,8 +349,8 @@ function DataControls() {
                 <strong>Clear everything?</strong>
               </p>
               <p id="clear-d">
-                This removes the open recap in this tab and any other open tab, every recap remembered in this browser, and the remember setting. Your original file is
-                not affected. This cannot be undone.
+                This removes the open season from all tabs, deletes the CSV copies and recaps saved by Wrapflix, and turns off local saving.
+                The CSV you originally selected stays where it is.
               </p>
               <div className={styles.row}>
                 <button

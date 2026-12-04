@@ -1,11 +1,12 @@
 'use client';
 
-import type { ImportError, ImportSettings, SourceKind } from '@/domain/history/types';
+import type { ImportError, ImportSettings } from '@/domain/history/types';
 import { LIMITS } from '@/domain/history/types';
 import { deviceTimeZone } from '@/domain/history/timezone';
 import * as cache from '@/platform/storage';
 import { broadcast } from '@/platform/broadcast';
 import { soundtrack } from '@/platform/audio';
+import { SAMPLE_NAME, SAMPLE_URL } from './sample';
 import type { ComputedImport, FromWorker, Inspection } from '@/workers/protocol';
 import { dispatch, store, type Recap, type Source } from '../recap/session';
 
@@ -17,13 +18,12 @@ import { dispatch, store, type Recap, type Source } from '../recap/session';
 
 let worker: Worker | null = null;
 let seq = 0;
-let lastFile: { file: File; source: Source } | null = null;
 
 interface Active {
   requestId: number;
   generation: number;
   source: Source;
-  fileName: string;
+  file: File;
   fileDigest: string | null;
   lookup: Promise<cache.StoredAlias | null> | null;
   inspection: Inspection | null;
@@ -57,7 +57,7 @@ export function startImport(file: File, source: Source, preset: ImportSettings |
     requestId,
     generation: store.getState().generation,
     source,
-    fileName: file.name,
+    file,
     fileDigest: null,
     lookup: null,
     inspection: null,
@@ -65,7 +65,6 @@ export function startImport(file: File, source: Source, preset: ImportSettings |
     finished: false,
   };
   active = a;
-  lastFile = { file, source };
   dispatch({ type: 'import/reading', requestId, fileName: file.name, source });
 
   // Inspect size before reading anything (plan §2.1).
@@ -97,13 +96,14 @@ async function handle(a: Active, msg: FromWorker) {
   if (!isCurrent(a) || msg.requestId !== a.requestId) return;
   switch (msg.type) {
     case 'digest': {
+      if (a.source === 'sample') return;
       a.fileDigest = msg.fileDigest;
       a.lookup = cache.lookupExact(msg.fileDigest).catch(() => null);
       // An exact quick-export hit with one confirmed setting skips parsing entirely.
       const alias = await a.lookup;
       if (!isCurrent(a) || !alias || alias.kind !== 'quick' || a.preset) return;
       const entries = Object.values(alias.entries);
-      if (entries.length === 1) await applyCached(a, entries[0]!, 'exact');
+      if (entries.length === 1) await applyCached(a, entries[0]!);
       return;
     }
     case 'progress':
@@ -145,55 +145,36 @@ export async function resolveImport(settings: ImportSettings) {
   const alias = await a.lookup;
   if (!isCurrent(a)) return;
   const hit = alias?.entries[cache.settingsKeyFor(kind, normalized)];
-  if (hit && (await applyCached(a, hit, 'exact'))) return;
+  if (hit && (await applyCached(a, hit))) return;
   if (!isCurrent(a)) return;
   worker?.postMessage({ type: 'compute', requestId: a.requestId, settings: normalized });
 }
 
-async function applyCached(a: Active, entry: cache.AliasEntry, how: 'exact'): Promise<boolean> {
+async function applyCached(a: Active, entry: cache.AliasEntry): Promise<boolean> {
   const stored = await cache.getRecap(entry.recapKey);
   if (!stored || !isCurrent(a)) return false;
-  a.finished = true;
-  stopWorker();
-  complete(a, {
+  await complete(a, {
     id: stored.recapKey,
     source: a.source,
-    fileName: a.fileName,
+    sourceFile: a.file,
     kind: stored.kind,
-    settings: stored.settings,
+    settings: entry.settings,
     validation: entry.validation,
     years: stored.years,
     stats: stored.stats,
-    cache: how,
+    cache: 'exact',
   });
-  void cache.rememberLast(stored.recapKey, entry.validation, stored.years[0]?.year ?? null);
   return true;
 }
 
 async function finish(a: Active, result: ComputedImport) {
   const recapKey = cache.recapKeyFor(result.canonicalDigest);
-  const canonicalHit = await cache.getRecap(recapKey);
+  const canonicalHit = a.source === 'file' ? await cache.getRecap(recapKey) : null;
   if (!isCurrent(a)) return;
-  a.finished = true;
-  stopWorker();
-  const generation = a.generation;
-  const stillValid = () => store.getState().generation === generation;
-  const persist = store.getState().remember && a.source !== 'sample';
-  if (a.fileDigest) {
-    await cache.saveImport(
-      a.fileDigest,
-      cache.settingsKeyFor(result.kind, result.settings),
-      { recapKey, settings: result.settings, validation: result.validation },
-      { recapKey, kind: result.kind, settings: result.settings, years: result.years, stats: canonicalHit?.stats ?? result.stats },
-      stillValid,
-      persist,
-    );
-  }
-  if (!stillValid()) return;
-  complete(a, {
+  await complete(a, {
     id: recapKey,
     source: a.source,
-    fileName: a.fileName,
+    sourceFile: a.file,
     kind: result.kind,
     settings: result.settings,
     validation: result.validation,
@@ -203,29 +184,45 @@ async function finish(a: Active, result: ComputedImport) {
   });
 }
 
-function complete(a: Active, recap: Recap) {
+async function complete(a: Active, recap: Recap) {
+  a.finished = true;
+  stopWorker();
+  const stillValid = () => a === active && store.getState().generation === a.generation;
+  let storageNote: string | null | undefined;
   const v = recap.validation;
+  if (a.source === 'file' && a.fileDigest && v) {
+    const persist = cache.readRemember();
+    const saved = await cache.saveImport(
+      a.fileDigest,
+      cache.settingsKeyFor(recap.kind, recap.settings),
+      { recapKey: recap.id, settings: recap.settings, validation: v },
+      { recapKey: recap.id, kind: recap.kind, settings: recap.settings, years: recap.years, stats: recap.stats },
+      a.file,
+      stillValid,
+      persist,
+    );
+    storageNote = !saved && persist && cache.readRemember() ? 'This browser could not save your CSV and recap. You can still watch them in this tab.' : null;
+  }
+  if (!stillValid()) return;
   const skipped = v ? Object.values(v.invalid).reduce((n, x) => n + (x ?? 0), 0) + Object.values(v.excluded).reduce((n, x) => n + (x ?? 0), 0) : 0;
   const review = skipped > 0 && a.source !== 'sample';
-  dispatch({ type: 'import/ready', requestId: a.requestId, recap, review });
+  active = null;
+  dispatch({ type: 'import/ready', requestId: a.requestId, recap, review, storageNote });
 }
 
 /** Re-read the same file with new settings, e.g. a timezone change after import. */
-export function recompute(settings: ImportSettings): boolean {
-  if (!lastFile) return false;
-  startImport(lastFile.file, lastFile.source, settings);
-  return true;
-}
-
-export function canRecompute(kind: SourceKind): boolean {
-  return kind === 'detailed' && !!lastFile;
+export function recompute(settings: ImportSettings) {
+  const recap = store.getState().recap;
+  if (recap?.sourceFile) startImport(recap.sourceFile, recap.source === 'sample' ? 'sample' : 'file', settings);
 }
 
 export async function playSample() {
-  const res = await fetch('/sample/after-credits-sample.csv', { cache: 'force-cache' });
+  // Called from the button's click: unlock audio now so the story can open with its soundtrack.
+  if (store.getState().player.sound) soundtrack.unlock();
+  const res = await fetch(SAMPLE_URL, { cache: 'force-cache' });
   if (!res.ok) throw new Error('Sample unavailable');
   const blob = await res.blob();
-  startImport(new File([blob], 'after-credits-sample.csv', { type: 'text/csv' }), 'sample');
+  startImport(new File([blob], SAMPLE_NAME, { type: 'text/csv' }), 'sample');
 }
 
 /** "Clear my data": cancel work, empty memory and IndexedDB, stop audio, tell other tabs. */
@@ -233,7 +230,6 @@ export async function clearEverything() {
   stopWorker();
   if (active) active.finished = true;
   active = null;
-  lastFile = null;
   soundtrack.stop(200);
   dispatch({ type: 'clear' });
   await cache.clearAll();
@@ -245,7 +241,6 @@ export function releaseForOtherTab() {
   stopWorker();
   if (active) active.finished = true;
   active = null;
-  lastFile = null;
   soundtrack.stop(200);
   cache.clearMemory();
   dispatch({ type: 'clear' });

@@ -7,8 +7,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'public', 'licenses');
 mkdirSync(out, { recursive: true });
 const fonts = [
-  ['@fontsource/barlow-condensed/LICENSE', 'Barlow-Condensed-OFL.txt'],
-  ['@fontsource-variable/bricolage-grotesque/LICENSE', 'Bricolage-Grotesque-OFL.txt'],
+  ['@fontsource/bebas-neue/LICENSE', 'Bebas-Neue-OFL.txt'],
+  ['@fontsource-variable/fraunces/LICENSE', 'Fraunces-OFL.txt'],
+  ['@fontsource-variable/figtree/LICENSE', 'Figtree-OFL.txt'],
+  ['@fontsource/space-mono/LICENSE', 'Space-Mono-OFL.txt'],
 ];
 for (const [src, name] of fonts) {
   try {

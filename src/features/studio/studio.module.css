@@ -1,16 +1,29 @@
 .empty {
-  padding: clamp(24px, 6vw, 72px) 0;
+  padding: var(--page-top) 0 0;
   display: grid;
   gap: 18px;
   max-width: 640px;
 }
 
-.h1 {
-  font-family: var(--font-display);
-  font-weight: 800;
+.kicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-size: clamp(2.6rem, 9vw, 4.2rem);
-  line-height: 0.9;
+  color: #e5e5e5;
+}
+
+.h1 {
+  font-family: var(--font-serif);
+  font-weight: 800;
+  font-size: clamp(2.4rem, 7vw, 3.8rem);
+  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
 .row {
@@ -20,12 +33,12 @@
 }
 
 .studio {
-  padding-top: 8px;
+  padding-top: var(--page-top);
 }
 
 .head {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin-bottom: 20px;
   justify-items: start;
 }
@@ -42,24 +55,24 @@
   }
 }
 
-/* The studio has its own paper surface (plan §3). */
+/* The screening room: black, lit by the selected palette. */
 .stagePaper {
   margin: 0;
   padding: clamp(16px, 4vw, 32px);
-  border-radius: var(--radius-lg);
+  border-radius: 10px;
   background:
-    radial-gradient(600px 300px at 30% 0%, rgba(255, 255, 255, 0.55), transparent 70%),
-    var(--cream);
-  color: var(--paper-ink);
+    radial-gradient(70% 60% at 50% 35%, color-mix(in srgb, var(--mood, #141414) 55%, transparent), transparent 75%),
+    #000;
   display: grid;
   gap: 16px;
   justify-items: center;
+  transition: background-color 400ms ease;
 }
 
 @media (min-width: 900px) {
   .stagePaper {
     position: sticky;
-    top: 16px;
+    top: 84px;
   }
 }
 
@@ -83,23 +96,25 @@
 }
 
 .preview {
-  border-radius: 10px;
+  border-radius: 6px;
   box-shadow:
-    0 2px 0 rgba(21, 19, 23, 0.08),
-    0 24px 50px rgba(21, 19, 23, 0.25);
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 28px 60px rgba(0, 0, 0, 0.7);
 }
 
 .figcaption {
   display: grid;
   gap: 6px;
   font-size: 0.92rem;
-  color: var(--paper-soft);
+  color: var(--grey);
   width: 100%;
 }
 
 .dims {
-  font-weight: 800;
-  color: var(--paper-ink);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.8125rem;
+  color: var(--white);
 }
 
 .controls {
@@ -125,9 +140,9 @@
 .select {
   width: 100%;
   min-height: 48px;
-  border-radius: 14px;
-  border: 2px solid var(--cream-faint);
-  background: var(--charcoal-2);
+  border-radius: 6px;
+  border: 2px solid var(--line-strong);
+  background: #222;
   padding: 0 12px;
 }
 
@@ -143,20 +158,21 @@
   gap: 14px;
   min-height: 60px;
   padding: 8px 16px;
-  border-radius: 16px;
-  border: 2px solid var(--cream-faint);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background: #1f1f1f;
   cursor: pointer;
 }
 
 .sizeOption:has(input:checked) {
-  border-color: var(--vermilion);
-  background: rgba(255, 99, 77, 0.08);
+  border-color: var(--red);
+  background: rgba(229, 9, 20, 0.1);
 }
 
 .sizeOption input {
   width: 22px;
   height: 22px;
-  accent-color: var(--vermilion);
+  accent-color: var(--red);
 }
 
 .sizeOption span:last-child {
@@ -164,14 +180,14 @@
 }
 
 .sizeOption small {
-  color: var(--cream-soft);
+  color: var(--grey);
 }
 
 .sizeShape {
   width: 30px;
   height: 40px;
-  border: 2px solid var(--cream-soft);
-  border-radius: 4px;
+  border: 2px solid var(--grey);
+  border-radius: 3px;
   flex: none;
 }
 
@@ -190,15 +206,17 @@
   height: 36px;
 }
 
+/* All five palettes stay on one row, down to phone widths. */
 .swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 72px));
+  gap: 12px 8px;
 }
 
 .swatch {
   display: grid;
   justify-items: center;
+  align-content: start;
   gap: 6px;
   cursor: pointer;
   position: relative;
@@ -211,32 +229,50 @@
   cursor: pointer;
 }
 
+/* Each palette as a tiny cut-paper card: its background, a tilted strip, and its ink. */
 .swatchChip {
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
+  position: relative;
+  width: min(100%, 64px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 6px;
   display: grid;
   place-items: center;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 1.6rem;
-  border: 3px solid;
-  box-shadow: 0 0 0 2px var(--cream-faint);
+  background: var(--sw-bg);
+  color: var(--sw-ink);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 700;
+  font-size: 1.5rem;
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.swatchChip::before {
+  content: '';
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: 10px;
+  height: 10px;
+  background: var(--sw-cut);
+  transform: rotate(-8deg);
 }
 
 .swatch input:checked + .swatchChip {
   box-shadow:
-    0 0 0 3px var(--charcoal),
-    0 0 0 6px var(--cream);
+    0 0 0 3px #141414,
+    0 0 0 6px var(--white);
 }
 
 .swatch input:focus-visible + .swatchChip {
-  outline: 3px solid var(--lilac);
-  outline-offset: 6px;
+  outline: 3px solid var(--white);
+  outline-offset: 8px;
 }
 
 .swatchName {
-  font-size: 0.88rem;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  text-align: center;
   font-weight: 600;
 }
 
@@ -251,7 +287,7 @@
   width: 24px;
   height: 24px;
   margin-top: 2px;
-  accent-color: var(--vermilion);
+  accent-color: var(--red);
   flex: none;
 }
 
@@ -261,7 +297,7 @@
 }
 
 .toggle small {
-  color: var(--cream-soft);
+  color: var(--grey);
 }
 
 .actions {
@@ -272,14 +308,14 @@
 
 .small {
   font-size: 0.92rem;
-  color: var(--cream-soft);
+  color: var(--grey);
 }
 
 .caption {
   width: 100%;
-  border-radius: 14px;
-  border: 2px solid var(--cream-faint);
-  background: var(--charcoal-2);
+  border-radius: 6px;
+  border: 2px solid var(--line-strong);
+  background: #222;
   padding: 12px;
   resize: vertical;
 }

@@ -1,39 +1,53 @@
+/* The import dialog: a streaming "more info" panel. */
 .dialog {
-  width: min(560px, calc(100% - 24px));
+  width: min(580px, calc(100% - 24px));
   max-height: calc(100dvh - 24px);
   padding: 0;
-  border: 1px solid var(--cream-faint);
-  border-radius: var(--radius-lg);
-  background: var(--charcoal-2);
-  color: var(--cream);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  border: 0;
+  border-radius: 10px;
+  background: #181818;
+  color: var(--white);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 30px 90px rgba(0, 0, 0, 0.75);
+  overflow: auto;
+}
+
+/* A red episode-slate strip along the top edge. */
+.dialog::before {
+  content: '';
+  display: block;
+  height: 4px;
+  background: linear-gradient(90deg, var(--red) 0 62%, var(--amber) 62% 70%, var(--red) 70%);
 }
 
 .dialog::backdrop {
-  background: rgba(10, 9, 12, 0.72);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(3px);
 }
 
 .dialog[open] {
-  animation: rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: rise 280ms var(--ease-out);
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(18px) scale(0.98);
   }
 }
 
 .body {
-  padding: clamp(22px, 5vw, 34px);
+  padding: clamp(22px, 5vw, 36px);
   display: grid;
   gap: 16px;
 }
 
 .title {
-  font-size: clamp(1.6rem, 5vw, 2rem);
+  font-family: var(--font-serif);
   font-weight: 800;
+  font-size: clamp(1.6rem, 5vw, 2.1rem);
+  letter-spacing: -0.01em;
 }
 
 .actions {
@@ -54,22 +68,22 @@
 
 .fieldset legend,
 .legend {
-  font-weight: 700;
+  font-weight: 800;
   font-size: 1.1rem;
   padding: 0;
   margin-bottom: 2px;
 }
 
 .hint {
-  color: var(--cream-soft);
+  color: var(--grey);
   font-size: 0.95rem;
 }
 
 .raw {
-  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
-  background: var(--cream-faint);
+  font-family: var(--font-mono);
+  background: rgba(255, 255, 255, 0.1);
   padding: 1px 6px;
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 .options {
@@ -85,20 +99,28 @@
   gap: 14px;
   min-height: 56px;
   padding: 10px 16px;
-  border: 2px solid var(--cream-faint);
-  border-radius: 16px;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  background: #222;
   cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.option:hover {
+  border-color: var(--line-strong);
 }
 
 .option:has(input:checked) {
-  border-color: var(--vermilion);
-  background: rgba(255, 99, 77, 0.08);
+  border-color: var(--red);
+  background: rgba(229, 9, 20, 0.1);
 }
 
 .option input {
   width: 22px;
   height: 22px;
-  accent-color: var(--vermilion);
+  accent-color: var(--red);
   flex: none;
 }
 
@@ -107,15 +129,15 @@
 }
 
 .option small {
-  color: var(--cream-soft);
+  color: var(--grey);
   font-size: 0.9rem;
 }
 
 .select {
   min-height: 48px;
-  border-radius: 14px;
-  border: 2px solid var(--cream-faint);
-  background: var(--charcoal);
+  border-radius: 6px;
+  border: 2px solid var(--line-strong);
+  background: #222;
   padding: 0 12px;
 }
 
@@ -129,36 +151,52 @@
 
 .reasons li {
   padding: 10px 14px;
-  border-radius: 12px;
-  background: var(--cream-faint);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
 }
 
+/* "Buffering": three episode notches filling in turn. */
 .punch {
   display: flex;
-  gap: 10px;
+  gap: 4px;
+  width: 132px;
 }
 
 .punch span {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 3px solid var(--lilac);
-  animation: punch 900ms infinite ease-in-out;
+  position: relative;
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
 }
 
-.punch span:nth-child(2) {
-  animation-delay: 150ms;
+.punch span::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--red);
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: buffer 1500ms infinite ease-in-out;
 }
 
-.punch span:nth-child(3) {
-  animation-delay: 300ms;
+.punch span:nth-child(2)::after {
+  animation-delay: 250ms;
 }
 
-@keyframes punch {
-  50% {
-    background: var(--vermilion);
-    border-color: var(--vermilion);
-    transform: scale(0.85);
+.punch span:nth-child(3)::after {
+  animation-delay: 500ms;
+}
+
+@keyframes buffer {
+  40%,
+  70% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
   }
 }
 
@@ -166,14 +204,13 @@
   position: fixed;
   inset: 12px;
   z-index: 50;
-  border: 3px dashed var(--vermilion);
-  border-radius: var(--radius-lg);
-  background: rgba(21, 19, 23, 0.88);
+  border: 3px dashed var(--red);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.86);
   display: grid;
   place-items: center;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: clamp(2rem, 6vw, 4rem);
-  text-transform: uppercase;
+  font-family: var(--font-brand);
+  font-size: clamp(3rem, 9vw, 6rem);
+  letter-spacing: 0.02em;
   pointer-events: none;
 }

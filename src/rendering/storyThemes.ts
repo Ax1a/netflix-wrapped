@@ -2,22 +2,29 @@ import type { SceneFamily, SceneModel } from '@/domain/story/buildScenes';
 import type { ThemeId } from './tokens';
 
 /**
- * Story pacing (plan §3): dark pauses separate coloured scenes, and quiet title cards alternate with
- * busier calendar scenes. The studio starts from the same palette the viewer saw in the story.
+ * Story pacing: the season runs on the prime-time black-and-red stage, and a few episodes switch
+ * mood the way a show changes set: a red-carpet streak, a newsprint TV-guide page, a matinee
+ * marathon and late-night screens. The studio starts from the same palette the viewer saw.
  */
 const BY_FAMILY: Record<SceneFamily, ThemeId> = {
-  opener: 'auditorium',
-  calendar: 'lilac',
-  streak: 'auditorium',
-  months: 'vermilion',
-  day: 'paper',
-  title: 'auditorium',
-  series: 'lilac',
-  ranking: 'paper',
-  playback: 'auditorium',
-  poster: 'auditorium',
+  opener: 'primetime',
+  calendar: 'primetime',
+  streak: 'redcarpet',
+  months: 'primetime',
+  weekday: 'listings',
+  day: 'matinee',
+  title: 'latenight',
+  series: 'primetime',
+  ranking: 'primetime',
+  playback: 'latenight',
+  poster: 'primetime',
 };
 
 export function storyTheme(scene: SceneModel): ThemeId {
   return BY_FAMILY[scene.family];
+}
+
+/** The mood an episode family plays in (for episode guides that have no scene data yet). */
+export function familyTheme(family: SceneFamily): ThemeId {
+  return BY_FAMILY[family];
 }

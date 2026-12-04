@@ -245,5 +245,5 @@ export function canonicalText(kind: SourceKind, settings: ImportSettings, record
     return parts.map((p) => `${p.length}:${p}`).join('|');
   });
   lines.sort();
-  return `after-credits/i${IMPORTER_VERSION}\n${policy}\n${lines.join('\n')}`;
+  return `wrapflix/i${IMPORTER_VERSION}\n${policy}\n${lines.join('\n')}`;
 }

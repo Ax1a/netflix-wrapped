@@ -7,12 +7,26 @@ next-env.d.ts
 coverage/
 test-results/
 
-# Local editor and agent tooling
+# Local editor and tooling files: never committed
 .claude/
+.codex/
+.cursor/
+.aider*
+.continue/
+.windsurf/
+.github/copilot-instructions.md
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
 
 # Local env files
 .env*
 !.env.example
+.dev.vars*
+!.dev.vars.example
+.wrangler/
 
-# Planning notes stay on the local machine
-NETFLIX_YEARLY_WRAPPED_PLAN.md
+# Markdown stays on the local machine (plans, notes, agent files); only the README is published
+*.md
+!README.md

@@ -1,12 +1,12 @@
 'use client';
 
 import type { SceneModel } from '@/domain/story/buildScenes';
-import type { Drawing } from './drawing';
+import type { Drawing, PosterArtwork } from './drawing';
 import { layoutCard } from './layout';
 import { paint } from './painter';
 import { PRESETS, type PresetId } from './presets';
 import type { Measure } from './text';
-import { FONT_DISPLAY, FONT_TEXT, type Theme } from './tokens';
+import { FONT_BRAND, FONT_MONO, FONT_SERIF, FONT_TEXT, type Theme } from './tokens';
 
 /** Browser-side helpers: font readiness, text measurement, preview drawing and PNG encoding. */
 
@@ -16,12 +16,17 @@ let fontsReady: Promise<void> | null = null;
 export function ensureFonts(): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
   fontsReady ??= Promise.all([
-    document.fonts.load(`800 100px ${FONT_DISPLAY}`, '0123456789 AFTER CREDITS'),
-    document.fonts.load(`700 100px ${FONT_DISPLAY}`, '0123456789 SO FAR'),
-    document.fonts.load(`500 40px ${FONT_TEXT}`, 'Logged on days'),
+    document.fonts.load(`400 100px ${FONT_BRAND}`, 'WRAPFLIX 0123456789'),
+    document.fonts.load(`700 100px ${FONT_SERIF}`, 'Starring The Quiet'),
+    document.fonts.load(`800 100px ${FONT_SERIF}`, 'Starring The Quiet'),
+    document.fonts.load(`italic 500 100px ${FONT_SERIF}`, 'Season Starring You'),
+    document.fonts.load(`italic 600 100px ${FONT_SERIF}`, 'Season Starring You'),
+    document.fonts.load(`italic 700 100px ${FONT_SERIF}`, 'Season Starring You'),
     document.fonts.load(`600 40px ${FONT_TEXT}`, 'Logged on days'),
     document.fonts.load(`700 40px ${FONT_TEXT}`, 'Logged on days'),
     document.fonts.load(`800 40px ${FONT_TEXT}`, 'Logged on days'),
+    document.fonts.load(`400 36px ${FONT_MONO}`, 'SO FAR 2026'),
+    document.fonts.load(`700 36px ${FONT_MONO}`, 'SO FAR 2026'),
   ])
     .then(() => document.fonts.ready)
     .then(() => undefined)
@@ -61,7 +66,7 @@ export function drawingFor(o: CardOptions): Drawing {
  * Paint at any display size. The drawing is laid out once in output pixels and scaled, so the
  * preview shows the same positions as the export.
  */
-export function paintScaled(canvas: HTMLCanvasElement, drawing: Drawing, cssWidth: number) {
+export function paintScaled(canvas: HTMLCanvasElement, drawing: Drawing, cssWidth: number, artwork?: PosterArtwork) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.max(1, Math.round(cssWidth * dpr));
   const h = Math.max(1, Math.round((w * drawing.height) / drawing.width));
@@ -71,7 +76,7 @@ export function paintScaled(canvas: HTMLCanvasElement, drawing: Drawing, cssWidt
   }
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  paint(ctx, drawing, w / drawing.width);
+  paint(ctx, drawing, w / drawing.width, artwork);
 }
 
 /** Full-resolution PNG for the selected card only (plan §8 budget: draw one card at full size). */

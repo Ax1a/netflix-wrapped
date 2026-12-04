@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
 import styles from '../content.module.css';
 
-export const metadata: Metadata = { title: 'Privacy · After Credits' };
+export const metadata: Metadata = { title: 'Privacy · Wrapflix' };
 
 export default function PrivacyPage() {
   return (
@@ -15,23 +15,22 @@ export default function PrivacyPage() {
         <section className={styles.card}>
           <h2>What happens to your history</h2>
           <ul className={styles.steps}>
-            <li>Your browser reads the CSV you choose. It is never uploaded, and this site has no server that could receive it.</li>
-            <li>The site only downloads public files: pages, scripts, fonts and the sample history. There are no analytics, ads or session recordings.</li>
-            <li>Titles, dates, profile names and fingerprints of your file are never put into web addresses, requests or error reports.</li>
-            <li>Raw rows stay inside a background worker while they are counted, and are released as soon as your recap is ready.</li>
+            <li>Your browser reads the CSV, generates the recap and keeps your file, profile names, viewing dates and file fingerprints on your device.</li>
+            <li>Movie and TV artwork is off by default. If you enable it in Episodes, Wrapflix sends only the titles used for artwork to its host and TMDB. The host keeps a shared copy of each poster for up to seven days, stored by title alone with nothing that identifies you. The setting lasts for the current tab session.</li>
+            <li>A background worker counts the CSV rows and releases them when your recap is ready.</li>
           </ul>
         </section>
 
         <section className={styles.card}>
           <h2>What is stored, and for how long</h2>
           <ul className={styles.steps}>
-            <li>By default, nothing is stored. Your recap lives in this tab’s memory and disappears when you close it.</li>
             <li>
-              If you turn on <strong>Remember my recap on this device</strong>, the calculated recap (never your file) is saved in this browser’s storage for up to 30 days,
-              with at most five recaps kept. Anyone using the same browser profile could open it.
+              With <strong>Save my CSV and recap in this browser</strong> enabled, Wrapflix keeps a local copy of your CSV and recap for up to 30 days, with at most five
+              recaps kept. Anyone using the same browser profile can open them. The sample is available for the current session.
             </li>
+            <li>Turn local saving off before choosing a file to keep the CSV and recap in tab memory only. Turning it off also removes previously saved copies.</li>
             <li>
-              <strong>Clear my data</strong> stops any reading in progress, empties memory and browser storage, turns remembering off, and tells your other open tabs of this
+              <strong>Clear my data</strong> stops any reading in progress, empties memory and browser storage, turns local saving off, and tells your other open tabs of this
               site to drop their recap too.
             </li>
           </ul>
@@ -41,12 +40,12 @@ export default function PrivacyPage() {
           <h2>Sharing</h2>
           <ul className={styles.steps}>
             <li>Posters are created on your device. Sharing opens your device’s own share sheet, and you choose where the image goes.</li>
-            <li>Turn off “Show title names” in the studio to replace titles, title art and captions with totals and generic artwork. Check the preview and caption before sharing.</li>
+            <li>Turn off “Show title names” in the studio to use totals and aggregate captions. Check the preview and caption before sharing.</li>
             <li>Profile names and file names are never printed on posters.</li>
           </ul>
         </section>
 
-        <p className="muted">After Credits is an independent project and is not affiliated with Netflix.</p>
+        <p className="muted">Wrapflix is an independent, unofficial fan project. It is not affiliated with, sponsored by or endorsed by Netflix, Inc.</p>
       </main>
       <SiteFooter />
     </>
