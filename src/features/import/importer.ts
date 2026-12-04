@@ -6,6 +6,7 @@ import { deviceTimeZone } from '@/domain/history/timezone';
 import * as cache from '@/platform/storage';
 import { broadcast } from '@/platform/broadcast';
 import { soundtrack } from '@/platform/audio';
+import { countEvent } from '@/platform/ratings';
 import { SAMPLE_NAME, SAMPLE_URL } from './sample';
 import type { ComputedImport, FromWorker, Inspection } from '@/workers/protocol';
 import { dispatch, store, type Recap, type Source } from '../recap/session';
@@ -31,6 +32,9 @@ interface Active {
   finished: boolean;
 }
 let active: Active | null = null;
+
+/** Files already counted in this tab (digests stay in memory only). */
+const counted = new Set<string>();
 
 function isCurrent(a: Active | null): a is Active {
   return !!a && a === active && !a.finished && store.getState().generation === a.generation;
@@ -208,6 +212,12 @@ async function complete(a: Active, recap: Recap) {
   const review = skipped > 0 && a.source !== 'sample';
   active = null;
   dispatch({ type: 'import/ready', requestId: a.requestId, recap, review, storageNote });
+  // The public counter gets one "wrap" per file, the first time this browser builds a season from it.
+  // Re-opening a saved season or changing settings for the same file in this tab does not count again.
+  if (a.source === 'file' && recap.cache === 'none' && a.fileDigest && !counted.has(a.fileDigest)) {
+    counted.add(a.fileDigest);
+    countEvent('wrap');
+  }
 }
 
 /** Re-read the same file with new settings, e.g. a timezone change after import. */
