@@ -9,6 +9,7 @@ import { sceneDuration } from '@/rendering/layout';
 import { storyTheme } from '@/rendering/storyThemes';
 import { THEMES } from '@/rendering/tokens';
 import { dispatch, store, useScenes, useSession } from './session';
+import { usePosterArtwork } from './usePosterArtwork';
 import styles from './player.module.css';
 
 const AUTOPLAY_MS = 7000;
@@ -21,9 +22,48 @@ function subscribeReducedMotion(cb: () => void) {
 const getReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * The story (plan §3 storyboard and motion): one finding per scene, manual by default, optional
- * autoplay with at least seven seconds per scene, visible controls with accessible names, and
- * gestures only as shortcuts. Each scene is drawn by the same layout engine as the exported posters.
+ * Open the story from a click or key handler. Unlocking audio here, inside the gesture, is what
+ * lets the soundtrack start by itself when the player appears.
+ */
+export function openStory(index?: number) {
+  if (store.getState().player.sound) soundtrack.unlock();
+  dispatch({ type: 'player/open', index });
+}
+
+const Icon = {
+  back: <path d="M15 5l-7 7 7 7" />,
+  next: <path d="M9 5l7 7-7 7" />,
+  play: <path d="M7 4.5v15l12.5-7.5z" fill="currentColor" stroke="none" />,
+  pause: <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" stroke="none" />,
+  replay: <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" />,
+  skip: <path d="M5 5l8 7-8 7zM17 5v14" fill="currentColor" />,
+  soundOn: (
+    <>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" />
+      <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+    </>
+  ),
+  soundOff: (
+    <>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" />
+      <path d="M16 9.5l5 5M21 9.5l-5 5" />
+    </>
+  ),
+};
+
+function Svg({ children }: { children: React.ReactNode }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      {children}
+    </svg>
+  );
+}
+
+/**
+ * The story (plan §3 storyboard and motion), dressed as a streaming watch screen: each chapter is an
+ * episode of the viewer's season. Manual by default, optional autoplay with at least seven seconds
+ * per episode, visible controls with accessible names, and gestures only as shortcuts. The soundtrack
+ * starts with the story and can be muted at any time.
  */
 export function StoryPlayer() {
   const scenes = useScenes();
@@ -32,6 +72,7 @@ export function StoryPlayer() {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const animation = useRef<{ scene: (typeof scenes)[number]; start: number } | null>(null);
   const nextBtn = useRef<HTMLButtonElement>(null);
   const [width, setWidth] = useState(0);
   const [soundNote, setSoundNote] = useState<string | null>(null);
@@ -41,6 +82,8 @@ export function StoryPlayer() {
   const last = scenes.length - 1;
   const index = Math.min(player.index, Math.max(0, last));
   const scene = scenes[index];
+  const artwork = usePosterArtwork(scene, player.open);
+  const theme = scene ? THEMES[storyTheme(scene)] : THEMES.primetime;
 
   // Open/close the modal dialog with the store.
   useEffect(() => {
@@ -53,28 +96,56 @@ export function StoryPlayer() {
     if (!player.open && d.open) d.close();
   }, [player.open]);
 
+  // The soundtrack starts with the story when sound is on (the default).
+  useEffect(() => {
+    if (!player.open) return;
+    if (!store.getState().player.sound) return;
+    let live = true;
+    void soundtrack.start(store.getState().player.volume).then((ok) => {
+      if (!live) return;
+      if (ok) {
+        setSoundNote(null);
+        soundtrack.cue(store.getState().player.index >= last ? 'finale' : 'episode');
+      } else {
+        dispatch({ type: 'player/sound', on: false });
+        setSoundNote('Tap the speaker to play the soundtrack.');
+      }
+    });
+    return () => {
+      live = false;
+    };
+    // Only when the story opens; toggling is handled by the speaker button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player.open]);
+
+  // The stage only exists once there is a scene, so observe it when one appears.
+  const hasScene = !!scene;
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
     const ro = new ResizeObserver(([e]) => setWidth(Math.round(e!.contentRect.width)));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [hasScene]);
 
   // Draw the scene, animating toward its still frame. Reduced motion shows the final state at once.
   useEffect(() => {
-    if (!player.open || !scene || !canvas.current || !width) return;
+    if (!player.open) {
+      animation.current = null;
+      return;
+    }
+    if (!scene || !canvas.current || !width) return;
     let raf = 0;
     let cancelled = false;
-    const theme = THEMES[storyTheme(scene)];
     void ensureFonts().then(() => {
       if (cancelled) return;
       const duration = sceneDuration(scene);
-      const start = performance.now();
+      if (animation.current?.scene !== scene) animation.current = { scene, start: performance.now() };
+      const { start } = animation.current;
       const frame = (now: number) => {
         if (cancelled || !canvas.current) return;
         const t = reduced ? 1 : Math.min(1, (now - start) / duration);
-        paintScaled(canvas.current, drawingFor({ scene, preset: 'story', theme, hideTitles: false, t }), width);
+        paintScaled(canvas.current, drawingFor({ scene, preset: 'story', theme, hideTitles: false, t }), width, artwork);
         if (t < 1) raf = requestAnimationFrame(frame);
       };
       raf = requestAnimationFrame(frame);
@@ -83,9 +154,9 @@ export function StoryPlayer() {
       cancelled = true;
       cancelAnimationFrame(raf);
     };
-  }, [player.open, scene, width, reduced]);
+  }, [player.open, scene, theme, width, reduced, artwork]);
 
-  // Optional autoplay: at least seven seconds per scene; stops at the end.
+  // Optional autoplay: at least seven seconds per episode; stops at the finale.
   useEffect(() => {
     if (!player.open || !player.autoplay) return;
     if (index >= last) {
@@ -113,10 +184,13 @@ export function StoryPlayer() {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [player.open]);
 
-  // A short ascending phrase marks each reveal while sound is on.
+  // A channel-flip cue marks each new episode while sound is on.
+  const prevIndex = useRef(index);
   useEffect(() => {
-    if (player.open && player.sound) soundtrack.cue();
-  }, [index, player.open, player.sound]);
+    if (prevIndex.current === index) return;
+    prevIndex.current = index;
+    if (player.open && player.sound) soundtrack.cue(index === last ? 'finale' : 'episode');
+  }, [index, last, player.open, player.sound]);
 
   const go = useCallback((i: number) => dispatch({ type: 'player/goto', index: Math.max(0, Math.min(last, i)) }), [last]);
 
@@ -139,6 +213,7 @@ export function StoryPlayer() {
       dispatch({ type: 'player/sound', on: false });
       return;
     }
+    soundtrack.unlock();
     const ok = await soundtrack.start(player.volume);
     setSoundNote(ok ? null : 'Sound could not start in this browser. The recap works without it.');
     dispatch({ type: 'player/sound', on: ok });
@@ -146,19 +221,21 @@ export function StoryPlayer() {
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const tag = (e.target as HTMLElement).tagName;
-    if (e.key === 'ArrowRight') {
+    if (e.key === 'ArrowRight' && tag !== 'INPUT') {
       e.preventDefault();
       go(index + 1);
-    } else if (e.key === 'ArrowLeft') {
+    } else if (e.key === 'ArrowLeft' && tag !== 'INPUT') {
       e.preventDefault();
       go(index - 1);
     } else if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'INPUT') {
       e.preventDefault();
       dispatch({ type: 'player/autoplay', on: !player.autoplay });
+    } else if ((e.key === 'm' || e.key === 'M') && tag !== 'INPUT') {
+      void toggleSound();
     }
   };
 
-  // Tap left third for Back, elsewhere for Next; horizontal swipes do the same.
+  // Tap the left third for Back, elsewhere for Next; horizontal swipes do the same.
   const onPointerDown = (e: React.PointerEvent) => {
     pointer.current = { x: e.clientX, y: e.clientY };
   };
@@ -176,30 +253,65 @@ export function StoryPlayer() {
   };
 
   const copy = scene ? copyFor(scene, false) : null;
+  const yy = scene ? String(scene.year).slice(-2) : '';
+  const ep = String(index + 1).padStart(2, '0');
 
   return (
     <dialog
       ref={dialog}
       className={styles.player}
       aria-label="Your recap story"
+      style={{ '--mood': theme.bg, '--mood-lead': theme.lead } as React.CSSProperties}
       onCancel={(e) => {
         e.preventDefault();
         close();
       }}
       onKeyDown={onKeyDown}
     >
+      <div className={styles.ambient} aria-hidden="true" />
       {scene && copy && (
         <div className={styles.frame}>
           <div className={styles.top}>
-            <ol className={styles.progress} aria-label="Chapters">
+            <button type="button" className={styles.iconBtn} onClick={close} aria-label="Close the story">
+              <Svg>{Icon.back}</Svg>
+            </button>
+            <p className={styles.now}>
+              <span className="slate">{`S${yy} · E${ep}`}</span>
+              <span className={styles.nowText}>
+                <span className={styles.nowShow}>Your {scene.year}</span>
+                <span className={styles.nowEp}>{scene.chapter}</span>
+              </span>
+            </p>
+          </div>
+
+          <div className={styles.stageRow}>
+            <button type="button" className={`${styles.side} ${styles.sidePrev}`} onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous episode">
+              <Svg>{Icon.back}</Svg>
+            </button>
+            <div ref={stage} className={styles.stage} onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
+              <canvas ref={canvas} className={styles.canvas} role="img" aria-label={`${copy.headline} ${copy.sub}`} />
+            </div>
+            <button type="button" className={`${styles.side} ${styles.sideNext}`} onClick={() => go(index + 1)} disabled={index === last} aria-label="Next episode">
+              <Svg>{Icon.next}</Svg>
+            </button>
+          </div>
+
+          <p className="visually-hidden" aria-live="polite">
+            {`Episode ${index + 1} of ${scenes.length}, ${scene.chapter}. ${copy.description}`}
+          </p>
+
+          <div className={styles.bottom}>
+            <ol className={styles.progress} aria-label="Episodes">
               {scenes.map((s, i) => (
                 <li key={s.id}>
                   <button
                     type="button"
                     className={styles.segment}
                     data-state={i < index ? 'done' : i === index ? 'current' : 'todo'}
+                    data-auto={i === index && player.autoplay ? 'on' : undefined}
+                    style={{ '--auto-ms': `${AUTOPLAY_MS}ms` } as React.CSSProperties}
                     aria-current={i === index ? 'step' : undefined}
-                    aria-label={`Chapter ${i + 1} of ${scenes.length}: ${s.chapter}`}
+                    aria-label={`Episode ${i + 1} of ${scenes.length}: ${s.chapter}`}
                     onClick={() => go(i)}
                   >
                     <span />
@@ -207,88 +319,73 @@ export function StoryPlayer() {
                 </li>
               ))}
             </ol>
-            <button type="button" className={styles.iconBtn} onClick={close} aria-label="Close recap">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-              </svg>
-            </button>
-          </div>
 
-          <div className={styles.stageRow}>
-            <button type="button" className={`${styles.side} ${styles.sidePrev}`} onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous chapter">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-            <div ref={stage} className={styles.stage} onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
-              <canvas ref={canvas} className={styles.canvas} role="img" aria-label={`${copy.headline} ${copy.sub}`} />
-            </div>
-            <button type="button" className={`${styles.side} ${styles.sideNext}`} onClick={() => go(index + 1)} disabled={index === last} aria-label="Next chapter">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-          </div>
-
-          <p className="visually-hidden" aria-live="polite">
-            {`Chapter ${index + 1} of ${scenes.length}, ${scene.chapter}. ${copy.description}`}
-          </p>
-
-          <div className={styles.controls}>
-            <div className={styles.group}>
-              <button type="button" className={styles.ctrl} onClick={() => go(index - 1)} disabled={index === 0}>
-                Back
-              </button>
-              <button
-                type="button"
-                className={styles.ctrl}
-                onClick={() => dispatch({ type: 'player/autoplay', on: !player.autoplay })}
-                aria-pressed={player.autoplay}
-                disabled={index === last && !player.autoplay}
-              >
-                {player.autoplay ? 'Pause' : 'Autoplay'}
-              </button>
-              {index < last ? (
-                <button ref={nextBtn} type="button" className={`${styles.ctrl} ${styles.ctrlStrong}`} onClick={() => go(index + 1)}>
-                  Next
+            <div className={styles.controls}>
+              <div className={styles.group}>
+                <button
+                  type="button"
+                  className={styles.iconBtn}
+                  onClick={() => dispatch({ type: 'player/autoplay', on: !player.autoplay })}
+                  aria-pressed={player.autoplay}
+                  aria-label={player.autoplay ? 'Pause autoplay' : 'Autoplay the episodes'}
+                  title={player.autoplay ? 'Pause' : 'Autoplay'}
+                  disabled={index === last && !player.autoplay}
+                >
+                  <Svg>{player.autoplay ? Icon.pause : Icon.play}</Svg>
                 </button>
-              ) : (
-                <button ref={nextBtn} type="button" className={`${styles.ctrl} ${styles.ctrlStrong}`} onClick={() => go(0)}>
-                  Replay
+                <button type="button" className={styles.iconBtn} onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous episode" title="Previous episode">
+                  <Svg>{Icon.back}</Svg>
                 </button>
-              )}
+                <button type="button" className={`${styles.iconBtn} ${styles.sound}`} onClick={() => void toggleSound()} aria-pressed={player.sound} aria-label={player.sound ? 'Mute the soundtrack' : 'Play the soundtrack'} title={player.sound ? 'Mute (M)' : 'Sound on (M)'}>
+                  <Svg>{player.sound ? Icon.soundOn : Icon.soundOff}</Svg>
+                </button>
+                {player.sound && (
+                  <label className={styles.volume}>
+                    <span className="visually-hidden">Volume</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={player.volume}
+                      style={{ '--fill': `${player.volume * 100}%` } as React.CSSProperties}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        soundtrack.setVolume(v);
+                        dispatch({ type: 'player/volume', volume: v });
+                      }}
+                    />
+                  </label>
+                )}
+                <span className={styles.counter} aria-hidden="true">
+                  E{index + 1}
+                  <span> / {scenes.length}</span>
+                </span>
+              </div>
+
+              <div className={styles.group}>
+                {index < last ? (
+                  <button ref={nextBtn} type="button" className={styles.nextEp} onClick={() => go(index + 1)}>
+                    <Svg>{Icon.skip}</Svg>
+                    Next episode
+                  </button>
+                ) : (
+                  <button ref={nextBtn} type="button" className={styles.nextEp} onClick={() => go(0)}>
+                    <Svg>{Icon.replay}</Svg>
+                    Watch again
+                  </button>
+                )}
+                <button type="button" className={styles.post} onClick={makePost}>
+                  {scene.family === 'poster' ? 'Save my poster' : 'Make a post'}
+                </button>
+              </div>
             </div>
-            <div className={styles.group}>
-              <button type="button" className={styles.ctrl} onClick={() => void toggleSound()} aria-pressed={player.sound}>
-                {player.sound ? 'Sound on' : 'Sound off'}
-              </button>
-              {player.sound && (
-                <label className={styles.volume}>
-                  <span className="visually-hidden">Volume</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={player.volume}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      soundtrack.setVolume(v);
-                      dispatch({ type: 'player/volume', volume: v });
-                    }}
-                  />
-                </label>
-              )}
-              <button type="button" className={`${styles.ctrl} ${styles.ctrlPost}`} onClick={makePost}>
-                {scene.family === 'poster' ? 'Save my poster' : 'Make a post'}
-              </button>
-            </div>
+            {soundNote && (
+              <p className={styles.note} role="status">
+                {soundNote}
+              </p>
+            )}
           </div>
-          {soundNote && (
-            <p className={styles.note} role="status">
-              {soundNote}
-            </p>
-          )}
         </div>
       )}
     </dialog>

@@ -9,7 +9,7 @@ import { fixture, importText } from './helpers';
 // Rough stand-in for canvas measurement: average glyph width of 0.55 em.
 const measure = (text: string, font: string) => text.length * Number(/(\d+)px/.exec(font)![1]) * 0.55;
 
-const sample = importText(fixture('../../public/sample/after-credits-sample.csv'), { dateOrder: 'mdy' });
+const sample = importText(fixture('../../public/sample/wrapflix-sample.csv'), { dateOrder: 'mdy' });
 const detailed = importText(fixture('detailed-two-profiles.csv'), { profile: 'Ada', timeZone: 'Asia/Tokyo' });
 const longTitle = importText(
   `Title,Date\n"An Extraordinarily Long Invented Title That Keeps Going: The Director's Extended Cut",2026-01-01\n"An Extraordinarily Long Invented Title That Keeps Going: The Director's Extended Cut",2026-01-02\nB,2026-02-01\n`,
@@ -51,7 +51,7 @@ describe('layoutCard', () => {
   it('produces different arrangements per preset rather than one cropped master', () => {
     const scenes = buildScenes(cases[0][1], { currentYear: 2026 });
     const poster = scenes.find((s) => s.id === 'poster')!;
-    const theme = THEMES.auditorium;
+    const theme = THEMES.primetime;
     const counts = PRESET_ORDER.map((p) => layoutCard({ scene: poster, preset: p, theme, hideTitles: false, measure }).ops.length);
     expect(new Set(counts).size).toBeGreaterThan(1);
   });

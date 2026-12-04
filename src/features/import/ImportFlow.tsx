@@ -16,11 +16,10 @@ import styles from './import.module.css';
  * The import dialog (plan §1 "Import"): progress, the questions a file needs, failures with a way
  * forward, and a review of skipped rows before showing results.
  */
-export function ImportFlow({ navigateOnReady }: { navigateOnReady: boolean }) {
+export function ImportFlow({ navigateOnReady, samplePlaysHere = false }: { navigateOnReady: boolean; samplePlaysHere?: boolean }) {
   const imp = useSession((s) => s.import);
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
-  const handled = useRef(-1);
 
   const open = imp.status === 'reading' || imp.status === 'needs-input' || imp.status === 'failed' || (imp.status === 'ready' && imp.review);
 
@@ -32,15 +31,18 @@ export function ImportFlow({ navigateOnReady }: { navigateOnReady: boolean }) {
   }, [open]);
 
   useEffect(() => {
-    if (imp.status !== 'ready' || imp.review || handled.current === imp.requestId) return;
-    handled.current = imp.requestId;
-    const recap = store.getState().recap;
-    if (recap?.source === 'sample') {
+    const { import: currentImport, recap } = store.getState();
+    if (imp.status !== 'ready' || imp.review || currentImport !== imp) return;
+    // Consume the completed import before navigating so it cannot redirect a later visit home.
+    dispatch({ type: 'import/dismiss' });
+    const sample = recap?.source === 'sample';
+    if (sample) {
       dispatch({ type: 'year/confirm' });
       dispatch({ type: 'player/open', index: 0 });
     }
-    if (navigateOnReady) router.push('/recap');
-  }, [imp, navigateOnReady, router]);
+    // The sample plays on top of the page it was started from, so closing it returns there.
+    if (navigateOnReady && !(sample && samplePlaysHere)) router.push('/recap');
+  }, [imp, navigateOnReady, samplePlaysHere, router]);
 
   const onCancel = (e: React.SyntheticEvent) => {
     e.preventDefault();
@@ -101,14 +103,7 @@ export function ImportFlow({ navigateOnReady }: { navigateOnReady: boolean }) {
         </div>
       )}
 
-      {imp.status === 'ready' && imp.review && (
-        <Review
-          onContinue={() => {
-            continueReview();
-            if (navigateOnReady) router.push('/recap');
-          }}
-        />
-      )}
+      {imp.status === 'ready' && imp.review && <Review onContinue={continueReview} />}
     </dialog>
   );
 }

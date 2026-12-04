@@ -1,0 +1,68 @@
+# Wrapflix
+
+Wrapflix turns a year of Netflix viewing history into a short, playable season. Each episode tells you something about your year, from your longest viewing streak to the titles you came back to. Pick an episode and turn it into a poster to save or share. Your browser reads the CSV, calculates the stats, and draws the artwork on your device.
+
+## Run locally
+
+The project uses Node.js 22 and pnpm 10.30.0. From the directory containing `package.json`, run the following commands.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open [localhost:3000](http://localhost:3000). Select **Watch a sample** to try the player and poster studio with invented viewing history.
+
+## Make your own season
+
+1. Open **Get your file** in Wrapflix for the Netflix download instructions. For a standard profile export, choose **Download all** at the bottom of your profile’s **Viewing activity** page.
+2. Select **Play my year** on Home and choose the CSV, or drop it onto the page. If the file covers several years, choose the season you want to watch.
+3. Open any episode to play it directly. You can step through the story, enable autoplay, or mute the soundtrack.
+4. Select **Make a post** to choose an episode, color theme, and PNG size. The studio offers story (1080 × 1920), portrait feed (1080 × 1350), and square feed (1080 × 1080) layouts. Turn off **Show title names** for a poster with aggregate stats.
+
+### Supported CSV files
+
+| Export | Required columns | What it adds to your recap |
+| --- | --- | --- |
+| Profile viewing history | `Title`, `Date` | Entries, active days, streaks, calendar patterns, and returning titles |
+| Detailed viewing activity (beta) | `Profile Name`, `Start Time`, `Duration`, `Title` | Recorded playback hours and time-of-day patterns for the profile and time zone you select |
+
+Wrapflix accepts one UTF-8 CSV at a time, up to 10 MiB and 50,000 data rows. It recognizes the format by its columns, so the filename can vary. For a detailed account export, extract the viewing-activity CSV from the ZIP first.
+
+The five-row example produces four active days and a three-day streak. Its two *Night Bus* rows on March 1 count as two entries on one active day. [Example CSV](tests/fixtures/worked-example.csv)
+
+## Local storage and privacy
+
+**Save my CSV and recap in this browser** is enabled by default. Wrapflix uses IndexedDB to keep up to five recent imports. Saved recaps expire after 30 days of inactivity. Your latest personal season reappears on Home after a reload, and anyone using that browser profile can open it.
+
+Turn local saving off before importing to keep the recap in tab memory only. Turning it off also deletes previously saved copies. To remove both the open season and stored history, choose **My season → Your data → Clear my data**.
+
+### Movie and TV artwork
+
+Enable **Show movie and TV posters** in Episodes to look up artwork for the titles featured in your recap. Wrapflix sends those titles to TMDB through its host. Unmatched titles and exported PNGs use plain covers. Lookup stays off by default and the sample uses invented titles.
+
+Posters come from a Cloudflare Pages Function (`functions/api/artwork.ts`) that holds the TMDB token on the server. The browser never sees it. `pnpm dev` does not run that function, so the poster switch reports artwork as unavailable there.
+
+1. Sign in at [themoviedb.org](https://www.themoviedb.org), open **Settings → API**, and copy the **API Read Access Token** (the long token, not the short API key). [TMDB application authentication](https://developer.themoviedb.org/docs/authentication-application)
+2. **Locally:** copy `.dev.vars.example` to `.dev.vars` (git-ignored), paste the token after `TMDB_READ_ACCESS_TOKEN=`, stop `pnpm dev`, then run `pnpm preview:artwork` and open http://localhost:8788. This builds the export and serves it together with the artwork endpoint.
+3. **On Cloudflare Pages:** add `TMDB_READ_ACCESS_TOKEN` as an encrypted variable under **Settings → Variables and Secrets** for Production (and Preview if you use it), then redeploy. Or run `npx wrangler pages secret put TMDB_READ_ACCESS_TOKEN --project-name <your-project>`.
+
+Posters and "no match" answers are cached on Cloudflare's network (7 days and 1 day), so a popular title reaches TMDB once per data centre instead of once per viewer. Browsers never cache them. To check it is working, open `/api/artwork`: it returns `{"available":true}` when the token is set.
+
+## Development
+
+Wrapflix uses Next.js App Router, TypeScript, and CSS Modules. A Web Worker parses the CSV with Papa Parse. The story player and poster studio share the same scene models and Canvas 2D renderer.
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm test` | Run the Vitest suite for CSV import, statistics, poster layout, and local storage |
+| `pnpm typecheck` | Check TypeScript types |
+| `pnpm lint` | Run ESLint |
+| `pnpm build` | Generate the static site in `out/` and its Cloudflare Pages `_headers` file |
+| `pnpm start` | Serve the production build locally on port 3000 |
+
+For a production preview, stop the development server before running `pnpm build` and `pnpm start`. On Cloudflare Pages, use `pnpm build` as the build command and `out` as the output directory.
+
+Font licenses and credits for the original artwork, soundtrack, and sample history are listed in the [asset manifest](public/licenses/ASSETS.txt).
+
+Wrapflix is an independent, unofficial fan project for Netflix viewers.

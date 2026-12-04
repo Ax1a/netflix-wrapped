@@ -5,7 +5,7 @@
 
 export type TabMessage = { type: 'clear' } | { type: 'remember'; on: boolean };
 
-const NAME = 'after-credits';
+const NAME = 'wrapflix';
 let channel: BroadcastChannel | null = null;
 
 function getChannel(): BroadcastChannel | null {

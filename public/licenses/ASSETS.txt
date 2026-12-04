@@ -1,18 +1,21 @@
-After Credits — asset manifest
-================================
+Wrapflix — asset manifest
+=========================
 
-After Credits is an independent recap for Netflix viewing history. It is not
-affiliated with, sponsored by or endorsed by Netflix. It uses no Netflix logos,
-artwork, posters or sounds.
+Wrapflix is an independent, unofficial fan project that recaps a Netflix
+viewing-history export. It is not affiliated with, sponsored by or endorsed by
+Netflix. Wrapflix uses its own wordmark and soundtrack.
 
 Asset                      Author / source                 License / permission for exported use
 -------------------------  ------------------------------  -------------------------------------------------
-Wordmark and ticket icon   After Credits (original)        Project-owned; may appear on exported posters
-Procedural title covers    After Credits (code, original)  Project-owned; generated on the viewer's device
-Ticket, punch and light    After Credits (code, original)  Project-owned; generated on the viewer's device
-Soundtrack loop            After Credits (Web Audio synth) Project-owned; synthesized on-device, never in PNGs
-Sample history             After Credits (invented)        Project-owned; every title is invented
-Barlow Condensed           Jeremy Tribby                   SIL Open Font License 1.1 (Barlow-Condensed-OFL.txt)
-Bricolage Grotesque        Mathieu Triay                   SIL Open Font License 1.1 (Bricolage-Grotesque-OFL.txt)
+Wrapflix wordmark          Wrapflix (original)             Project-owned; may appear on exported posters
+Optional title posters    TMDB                           Recap and player display only
+TMDB logo                 TMDB                           Provider attribution
+Slates, captions, grain    Wrapflix (code, original)       Project-owned; generated on the viewer's device
+Soundtrack loop            Wrapflix (Web Audio synth)      Project-owned; synthesized on-device, never in PNGs
+Sample history             Wrapflix (invented)             Project-owned; every title is invented
+Bebas Neue                 The Bebas Neue Project Authors  SIL Open Font License 1.1 (Bebas-Neue-OFL.txt)
+Fraunces                   The Fraunces Project Authors    SIL Open Font License 1.1 (Fraunces-OFL.txt)
+Figtree                    The Figtree Project Authors     SIL Open Font License 1.1 (Figtree-OFL.txt)
+Space Mono                 The Space Mono Project Authors  SIL Open Font License 1.1 (Space-Mono-OFL.txt)
 
 Fonts are self-hosted from the same origin via Fontsource packages.

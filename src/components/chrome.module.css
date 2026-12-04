@@ -1,88 +1,209 @@
 .header {
-  position: relative;
-  z-index: 5;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin-bottom: calc(-1 * var(--header-h));
   padding-top: env(safe-area-inset-top, 0px);
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.78) 10%, rgba(0, 0, 0, 0));
+  transition: background-color 300ms ease;
+}
+
+.header[data-solid] {
+  background-color: var(--page-bg);
 }
 
 .headerInner {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 72px;
+  gap: clamp(12px, 3vw, 36px);
+  min-height: 68px; /* one row; phones wrap to --header-h */
+  padding-inline: var(--edge);
 }
 
 .home {
-  text-decoration: none;
   display: inline-flex;
-  min-height: 44px;
   align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  flex: none;
 }
 
 .wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: clamp(1.3rem, 5.4vw, 1.6rem);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
+  position: relative;
+  display: inline-block;
+  font-family: var(--font-brand);
+  font-weight: 400;
+  font-size: clamp(1.75rem, 6vw, 2.15rem);
+  letter-spacing: 0.035em;
   line-height: 1;
+  color: var(--red);
+  text-shadow: 0 2px 0 #6e0309;
   white-space: nowrap;
 }
 
 .wordmarkLg {
-  font-size: 2.2rem;
+  font-size: clamp(3rem, 12vw, 5.5rem);
 }
 
-.ticketIcon {
-  width: 34px;
-  height: 21px;
-  color: var(--vermilion);
-  flex: none;
+/* The "wrap": a strip of amber tape across the final X. */
+.wrapX {
+  position: relative;
+}
+
+.wrapX::after {
+  content: '';
+  position: absolute;
+  left: -14%;
+  right: -14%;
+  top: 44%;
+  height: 0.16em;
+  background: var(--amber);
+  transform: rotate(-14deg);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
 }
 
 .nav {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
+  min-width: 0;
 }
 
-.nav a,
-.nav button {
+.nav a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 12px;
-  border-radius: 999px;
+  padding: 0 10px;
+  font-size: 0.925rem;
+  font-weight: 500;
+  color: #e5e5e5;
   text-decoration: none;
-  font-weight: 600;
-  color: var(--cream-soft);
+  white-space: nowrap;
+  transition: color 160ms ease;
 }
 
 .nav a:hover {
-  color: var(--cream);
-  background: var(--cream-faint);
+  color: var(--grey);
+}
+
+.nav a[aria-current='page'] {
+  color: var(--white);
+  font-weight: 800;
+}
+
+.end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.onDevice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #e5e5e5;
+  white-space: nowrap;
+}
+
+.onDevice svg {
+  width: 13px;
+  height: 13px;
+  color: var(--amber);
+}
+
+/* Phones: wordmark, then only the links that matter, scrollable if they still don't fit. */
+@media (max-width: 760px) {
+  .headerInner {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .nav {
+    order: 3;
+    flex: 1 1 100%;
+    margin-inline: -10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .navHome {
+    display: none !important;
+  }
+
+  .header {
+    margin-bottom: -112px;
+  }
+}
+
+@media (max-width: 420px) {
+  .onDevice {
+    padding: 4px 8px;
+    font-size: 0.6875rem;
+  }
 }
 
 .footer {
-  margin-top: 96px;
-  padding: 32px 0 calc(40px + var(--safe-bottom));
-  border-top: 1px solid var(--cream-faint);
-  color: var(--cream-soft);
-  font-size: 0.95rem;
+  margin-top: var(--section-gap);
+  padding: clamp(28px, 4vw, 48px) 0 calc(clamp(32px, 4vw, 48px) + var(--safe-bottom));
+  border-top: 1px solid var(--line);
+  color: #808080;
+  font-size: 0.875rem;
+}
+
+.footerLead {
+  margin-bottom: 18px;
+  font-size: 1rem;
+}
+
+.footerLead a {
+  color: #a3a3a3;
 }
 
 .footerLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0 20px;
+  max-width: 760px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
 }
 
 .footerLinks a {
   display: inline-flex;
-  min-height: 44px;
+  min-height: 40px;
   align-items: center;
+  color: #a3a3a3;
+}
+
+.footerLinks a:hover {
+  color: var(--white);
+}
+
+.disclaimer {
+  max-width: 760px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.artworkCredit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 14px;
+  font-size: 0.8125rem;
 }

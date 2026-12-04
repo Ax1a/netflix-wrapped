@@ -30,4 +30,4 @@ export const PRESET_ORDER: PresetId[] = ['story', 'portrait', 'square'];
 export const TEXT_FLOOR = 36;
 
 /** Bump when layout output changes, so cached images are invalidated. */
-export const LAYOUT_VERSION = 1;
+export const LAYOUT_VERSION = 2;

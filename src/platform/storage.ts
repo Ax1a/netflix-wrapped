@@ -3,15 +3,15 @@ import { STATS_VERSION, type YearStats, type YearSummary } from '@/domain/stats/
 
 /**
  * Local reuse of identical history (plan §7). A memory cache always serves the open session.
- * With "Remember my recap" on, derived results (never the file) are mirrored to IndexedDB for up
+ * With saving on, imported CSVs and their recaps are kept in IndexedDB for up
  * to 30 days, capped at the five most recently used imports. Any storage failure falls back to memory.
  */
 
 export const CACHE_SCHEMA = 1;
-const DB_NAME = 'after-credits';
+const DB_NAME = 'wrapflix';
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_RECAPS = 5;
-const REMEMBER_KEY = 'after-credits.remember';
+const REMEMBER_KEY = 'wrapflix.remember';
 
 export interface StoredRecap {
   recapKey: string;
@@ -19,6 +19,7 @@ export interface StoredRecap {
   statsVersion: number;
   kind: SourceKind;
   settings: ImportSettings;
+  sourceFile?: File;
   years: YearSummary[];
   stats: Record<number, YearStats>;
   savedAt: number;
@@ -60,18 +61,18 @@ const memAliases = new Map<string, StoredAlias>();
 
 export function readRemember(): boolean {
   try {
-    return localStorage.getItem(REMEMBER_KEY) === '1';
+    return localStorage.getItem(REMEMBER_KEY) !== '0';
   } catch {
     return false;
   }
 }
 
-function writeRemember(on: boolean) {
+function writeRemember(on: boolean): boolean {
   try {
-    if (on) localStorage.setItem(REMEMBER_KEY, '1');
-    else localStorage.removeItem(REMEMBER_KEY);
+    localStorage.setItem(REMEMBER_KEY, on ? '1' : '0');
+    return true;
   } catch {
-    /* ignore */
+    return false;
   }
 }
 
@@ -196,11 +197,12 @@ export async function saveImport(
   fileDigest: string,
   settingsKey: string,
   entry: AliasEntry,
-  recap: Omit<StoredRecap, 'schema' | 'statsVersion' | 'savedAt' | 'lastUsedAt'>,
+  recap: Omit<StoredRecap, 'schema' | 'statsVersion' | 'savedAt' | 'lastUsedAt' | 'sourceFile'>,
+  sourceFile: File,
   stillValid: () => boolean,
   persist: boolean,
-): Promise<void> {
-  if (!stillValid()) return;
+): Promise<boolean> {
+  if (!stillValid()) return false;
   const now = Date.now();
   const exactKey = exactKeyFor(fileDigest);
   const prev = memAliases.get(exactKey);
@@ -214,32 +216,35 @@ export async function saveImport(
   const stored: StoredRecap = { ...recap, schema: CACHE_SCHEMA, statsVersion: STATS_VERSION, savedAt: memRecaps.get(recap.recapKey)?.savedAt ?? now, lastUsedAt: now };
   memAliases.set(exactKey, alias);
   memRecaps.set(stored.recapKey, stored);
-  if (!persist) return;
+  if (!persist) return false;
   const db = await persistentDb();
-  if (!db || !stillValid()) return;
+  if (!db || !stillValid() || !readRemember()) return false;
   try {
     const tx = db.transaction(['recaps', 'aliases', 'meta'], 'readwrite');
     const existing = (await req(tx.objectStore('aliases').get(exactKey))) as StoredAlias | undefined;
+    if (!stillValid() || !readRemember()) return false;
     tx.objectStore('aliases').put({ ...alias, entries: { ...(existing?.entries ?? {}), ...alias.entries } });
-    tx.objectStore('recaps').put(stored);
+    tx.objectStore('recaps').put({ ...stored, sourceFile });
     tx.objectStore('meta').put({ id: 'last', recapKey: stored.recapKey, validation: entry.validation, year: null } satisfies LastPointer);
     await done(tx);
+    return true;
   } catch {
-    /* quota or denied storage: the in-memory recap keeps working */
+    return false;
   }
 }
 
 /** Remember which recap and year to reopen after a reload (only when remembering is on). */
-export async function rememberLast(recapKey: string, validation: ValidationSummary | null, year: number | null): Promise<void> {
+export async function rememberLast(recapKey: string, validation: ValidationSummary | null, year: number | null, stillCurrent: () => boolean): Promise<void> {
   const recap = memRecaps.get(recapKey);
   if (recap) recap.lastUsedAt = Date.now();
   const db = await persistentDb();
-  if (!db) return;
+  if (!db || !stillCurrent() || !readRemember()) return;
   try {
     const tx = db.transaction(['meta', 'recaps'], 'readwrite');
-    tx.objectStore('meta').put({ id: 'last', recapKey, validation, year } satisfies LastPointer);
     const stored = (await req(tx.objectStore('recaps').get(recapKey))) as StoredRecap | undefined;
-    if (stored) tx.objectStore('recaps').put({ ...stored, lastUsedAt: Date.now() });
+    if (!stored || !stillCurrent() || !readRemember()) return;
+    tx.objectStore('meta').put({ id: 'last', recapKey, validation, year } satisfies LastPointer);
+    tx.objectStore('recaps').put({ ...stored, lastUsedAt: Date.now() });
     await done(tx);
   } catch {
     /* ignore */
@@ -250,11 +255,14 @@ export async function loadLast(): Promise<{ recap: StoredRecap; validation: Vali
   const db = await persistentDb();
   if (!db) return null;
   try {
-    const last = (await req(db.transaction('meta').objectStore('meta').get('last'))) as LastPointer | undefined;
+    const tx = db.transaction(['meta', 'recaps']);
+    const last = (await req(tx.objectStore('meta').get('last'))) as LastPointer | undefined;
     if (!last) return null;
-    const recap = await getRecap(last.recapKey);
+    const recap = (await req(tx.objectStore('recaps').get(last.recapKey))) as StoredRecap | undefined;
     if (!recap) return null;
-    memRecaps.set(recap.recapKey, recap);
+    const cached = { ...recap };
+    delete cached.sourceFile;
+    memRecaps.set(recap.recapKey, cached);
     return { recap, validation: last.validation, year: last.year };
   } catch {
     return null;
@@ -263,13 +271,15 @@ export async function loadLast(): Promise<{ recap: StoredRecap; validation: Vali
 
 /** Turn persistence on and write the current recap, or off and delete everything stored. */
 export async function setRemember(on: boolean, current?: { recap: StoredRecap; validation: ValidationSummary | null; year: number | null }): Promise<boolean> {
-  writeRemember(on);
+  const saved = writeRemember(on);
   if (!on) {
     await deleteDatabase();
-    return true;
+    return saved;
   }
+  if (!saved) return false;
   try {
     const db = await openDb();
+    if (!readRemember()) return false;
     if (current) {
       const tx = db.transaction(['recaps', 'meta'], 'readwrite');
       tx.objectStore('recaps').put({ ...current.recap, lastUsedAt: Date.now() });

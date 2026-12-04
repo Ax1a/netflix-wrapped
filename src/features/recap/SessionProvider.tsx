@@ -7,8 +7,8 @@ import { releaseForOtherTab } from '../import/importer';
 import { dispatch, store } from './session';
 
 /**
- * Mounts once for the whole app: restores a remembered recap after a reload (only when the viewer
- * opted in), listens for "Clear my data" from other tabs, and keeps the remembered pointer current.
+ * Restores the saved season after a reload, handles "Clear my data" from other tabs, and keeps
+ * the selected year current in browser storage.
  */
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
@@ -19,19 +19,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     else {
       loadLast()
         .then((last) => {
-          if (cancelled || store.getState().generation !== generation || store.getState().recap) {
-            dispatch({ type: 'hydrated', remember });
-            return;
-          }
+          if (cancelled || store.getState().generation !== generation) return;
+          const enabled = readRemember();
           dispatch({
             type: 'hydrated',
-            remember,
+            remember: enabled,
             year: last?.year ?? null,
-            recap: last
+            recap: enabled && last
               ? {
                   id: last.recap.recapKey,
                   source: 'remembered',
-                  fileName: null,
+                  sourceFile: last.recap.sourceFile,
                   kind: last.recap.kind,
                   settings: last.recap.settings,
                   validation: last.validation,
@@ -42,7 +40,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
               : null,
           });
         })
-        .catch(() => dispatch({ type: 'hydrated', remember }));
+        .catch(() => {
+          if (!cancelled && store.getState().generation === generation) dispatch({ type: 'hydrated', remember: readRemember() });
+        });
     }
 
     const off = onTabMessage((msg) => {
@@ -51,14 +51,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     });
 
     // Keep the "reopen after reload" pointer on the current recap and year.
-    let lastKey = '';
+    let lastPersonal = store.getState().personal;
     const unsub = store.subscribe(() => {
       const s = store.getState();
-      if (!s.remember || !s.recap || s.recap.source === 'sample') return;
-      const key = `${s.recap.id}|${s.year}`;
-      if (key === lastKey) return;
-      lastKey = key;
-      void rememberLast(s.recap.id, s.recap.validation, s.year);
+      const personal = s.personal;
+      if (personal === lastPersonal) return;
+      lastPersonal = personal;
+      if (!s.remember || !personal || s.storageNote) return;
+      void rememberLast(personal.recap.id, personal.recap.validation, personal.year, () => {
+        const current = store.getState();
+        return current.remember && current.personal === personal;
+      });
     });
 
     return () => {

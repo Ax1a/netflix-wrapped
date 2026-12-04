@@ -10,7 +10,7 @@ import type { Inspection } from '@/workers/protocol';
 
 /**
  * Session state (plan §5 "Session state"): a small reducer-driven store that survives client-side
- * navigation between /recap and /studio. Raw rows never enter it, only annual aggregates.
+ * navigation between /recap and /studio. It holds annual aggregates and the selected CSV handle.
  */
 
 export type Source = 'file' | 'sample';
@@ -18,7 +18,7 @@ export type Source = 'file' | 'sample';
 export interface Recap {
   id: string;
   source: Source | 'remembered';
-  fileName: string | null;
+  sourceFile?: File;
   kind: SourceKind;
   settings: ImportSettings;
   validation: ValidationSummary | null;
@@ -56,11 +56,13 @@ export interface SessionState {
   hydrated: boolean;
   import: ImportStatus;
   recap: Recap | null;
+  personal: { recap: Recap; year: number | null } | null;
   year: number | null;
   yearConfirmed: boolean;
   player: PlayerState;
   studio: StudioState;
   remember: boolean;
+  artwork: boolean;
   storageNote: string | null;
 }
 
@@ -70,11 +72,12 @@ export type Action =
   | { type: 'import/progress'; requestId: number; rows: number }
   | { type: 'import/needs-input'; requestId: number; inspection: Inspection; error?: ImportError | null }
   | { type: 'import/busy'; requestId: number }
-  | { type: 'import/ready'; requestId: number; recap: Recap; review: boolean }
+  | { type: 'import/ready'; requestId: number; recap: Recap; review: boolean; storageNote?: string | null }
   | { type: 'import/reviewed' }
   | { type: 'import/failed'; requestId: number; error: ImportError }
   | { type: 'import/cancelled' }
   | { type: 'import/dismiss' }
+  | { type: 'personal/open' }
   | { type: 'year/select'; year: number }
   | { type: 'year/confirm' }
   | { type: 'year/change' }
@@ -86,9 +89,11 @@ export type Action =
   | { type: 'player/volume'; volume: number }
   | { type: 'studio/set'; patch: Partial<StudioState> }
   | { type: 'remember/set'; on: boolean; note?: string | null }
+  | { type: 'artwork/set'; on: boolean }
   | { type: 'clear' };
 
-const initialPlayer: PlayerState = { open: false, index: 0, autoplay: false, sound: false, volume: 0.6 };
+// The soundtrack plays by default; the player's speaker button mutes it.
+const initialPlayer: PlayerState = { open: false, index: 0, autoplay: false, sound: true, volume: 0.5 };
 const initialStudio: StudioState = { sceneId: null, preset: 'story', theme: null, showTitles: true, from: 'recap' };
 
 export const initialState: SessionState = {
@@ -96,11 +101,13 @@ export const initialState: SessionState = {
   hydrated: false,
   import: { status: 'idle' },
   recap: null,
+  personal: null,
   year: null,
   yearConfirmed: false,
   player: initialPlayer,
   studio: initialStudio,
   remember: false,
+  artwork: false,
   storageNote: null,
 };
 
@@ -111,9 +118,16 @@ const currentRequest = (s: SessionState) =>
 export function reducer(s: SessionState, a: Action): SessionState {
   switch (a.type) {
     case 'hydrated': {
-      if (!a.recap) return { ...s, hydrated: true, remember: a.remember };
+      if (!a.recap || s.personal) return { ...s, hydrated: true, remember: a.remember };
       const year = a.year && a.recap.stats[a.year] ? a.year : latestYear(a.recap);
-      return { ...s, hydrated: true, remember: a.remember, recap: a.recap, year, yearConfirmed: true };
+      const personal = { recap: a.recap, year };
+      return {
+        ...s,
+        hydrated: true,
+        remember: a.remember,
+        personal,
+        ...(s.recap ? {} : { ...personal, yearConfirmed: true }),
+      };
     }
     case 'import/reading':
       return { ...s, import: { status: 'reading', requestId: a.requestId, fileName: a.fileName, source: a.source, rows: 0 } };
@@ -128,13 +142,15 @@ export function reducer(s: SessionState, a: Action): SessionState {
       return s.import.status === 'needs-input' && s.import.requestId === a.requestId ? { ...s, import: { ...s.import, busy: true, error: null } } : s;
     case 'import/ready': {
       if (currentRequest(s) !== a.requestId) return s;
-      const multi = a.recap.years.length > 1;
+      const year = latestYear(a.recap);
       return {
         ...s,
         import: { status: 'ready', requestId: a.requestId, review: a.review },
         recap: a.recap,
-        year: latestYear(a.recap),
-        yearConfirmed: !multi,
+        personal: a.recap.source === 'sample' ? s.personal : { recap: a.recap, year },
+        year,
+        yearConfirmed: a.recap.years.length <= 1,
+        storageNote: a.storageNote === undefined ? s.storageNote : a.storageNote,
         player: { ...s.player, open: false, index: 0, autoplay: false },
         studio: { ...s.studio, sceneId: null },
       };
@@ -149,8 +165,14 @@ export function reducer(s: SessionState, a: Action): SessionState {
       return { ...s, import: { status: 'cancelled' } };
     case 'import/dismiss':
       return { ...s, import: { status: 'idle' } };
-    case 'year/select':
-      return s.recap?.stats[a.year] ? { ...s, year: a.year, player: { ...s.player, index: 0 }, studio: { ...s.studio, sceneId: null } } : s;
+    case 'personal/open':
+      if (!s.personal || s.recap === s.personal.recap) return s;
+      return { ...s, ...s.personal, yearConfirmed: true, player: { ...s.player, open: false, index: 0, autoplay: false }, studio: { ...s.studio, sceneId: null } };
+    case 'year/select': {
+      if (!s.recap?.stats[a.year]) return s;
+      const personal = s.recap.source === 'sample' ? s.personal : { recap: s.recap, year: a.year };
+      return { ...s, personal, year: a.year, player: { ...s.player, index: 0 }, studio: { ...s.studio, sceneId: null } };
+    }
     case 'year/confirm':
       return { ...s, yearConfirmed: true };
     case 'year/change':
@@ -171,6 +193,8 @@ export function reducer(s: SessionState, a: Action): SessionState {
       return { ...s, studio: { ...s.studio, ...a.patch } };
     case 'remember/set':
       return { ...s, remember: a.on, storageNote: a.note ?? null };
+    case 'artwork/set':
+      return { ...s, artwork: a.on };
     case 'clear':
       return { ...initialState, hydrated: true, generation: s.generation + 1 };
   }

@@ -1,4 +1,4 @@
-import { MONTHS, formatLongDate, formatRange, fromDayNumber, dayNumber } from '../history/dates';
+import { MONTHS, WEEKDAYS, formatLongDate, formatRange, fromDayNumber, dayNumber } from '../history/dates';
 import type { CivilDate } from '../history/types';
 import type { BandStat, StreakRun, YearStats } from '../stats/computeYearStats';
 import { BANDS } from '../stats/computeYearStats';
@@ -16,6 +16,7 @@ export type SceneFamily =
   | 'calendar'
   | 'streak'
   | 'months'
+  | 'weekday'
   | 'day'
   | 'title'
   | 'series'
@@ -36,7 +37,13 @@ export interface SceneCopy {
 
 interface Base {
   id: string;
+  /** The episode title: each chapter is an episode of the viewer's season. */
   chapter: string;
+  /** 1-based episode number and the season's episode count. */
+  episode: number;
+  episodes: number;
+  /** Closed-caption sound effect shown like a subtitle, e.g. "[drumroll]". Decorative only. */
+  sfx: string;
   year: number;
   partial: boolean;
   unit: Unit;
@@ -46,10 +53,11 @@ interface Base {
 }
 
 export type SceneModel =
-  | (Base & { family: 'opener'; entries: number })
+  | (Base & { family: 'opener'; entries: number; activeDays: number; distinctTitles: number; months: number[]; lastDate: CivilDate })
   | (Base & { family: 'calendar'; activeDays: number; activeDates: CivilDate[] })
   | (Base & { family: 'streak'; length: number; run: StreakRun; runDates: CivilDate[]; tiedRuns: number })
   | (Base & { family: 'months'; months: number[]; leaders: number[]; entries: number })
+  | (Base & { family: 'weekday'; weekdays: number[]; leaders: number[]; entries: number })
   | (Base & { family: 'day'; date: CivilDate; count: number; titles: string[]; tiedWith: number })
   | (Base & { family: 'title'; title: string; days: number; entries: number; tiedWith: number })
   | (Base & { family: 'series'; series: string; episodes: number; days: number })
@@ -65,6 +73,7 @@ export type SceneModel =
       activeDates: CivilDate[];
       months: number[];
       monthLeaders: number[];
+      weekdayLeaders: number[];
     });
 
 export type SceneOf<F extends SceneFamily> = Extract<SceneModel, { family: F }>;
@@ -79,7 +88,8 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
   const { year } = stats;
   const partial = year >= opts.currentYear;
   const unit = unitFor(stats.kind);
-  const base = { year, partial, unit };
+  // Episode numbers are filled in once the season's line-up is known.
+  const base = { year, partial, unit, episode: 0, episodes: 0 };
   const yp = yearPhrase(year, partial);
   const scenes: SceneModel[] = [];
 
@@ -92,13 +102,18 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       ...base,
       id: 'opener',
       family: 'opener',
-      chapter: 'Opening credits',
+      chapter: 'Pilot',
+      sfx: '[theme music swells]',
       entries: stats.entries,
+      activeDays: stats.activeDays,
+      distinctTitles: stats.distinctTitles,
+      months: stats.months,
+      lastDate: stats.lastDate,
       copy: {
-        kicker: partial ? 'Your year so far' : 'Your year',
+        kicker: partial ? 'Your year so far' : 'Your year, wrapped',
         headline,
         sub: `Recorded ${formatRange(stats.firstDate, stats.lastDate)}`,
-        caption: `${headline} Made with After Credits.`,
+        caption: `${headline} Made with Wrapflix.`,
         description: `${headline} The history for ${year} runs from ${formatLongDate(stats.firstDate)} to ${formatLongDate(stats.lastDate)}.`,
       },
       hidden: null,
@@ -117,14 +132,15 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       ...base,
       id: 'calendar',
       family: 'calendar',
-      chapter: 'Your calendar',
+      chapter: 'Showing up',
+      sfx: '[remote clicks]',
       activeDays: stats.activeDays,
       activeDates: stats.activeDates,
       copy: {
         kicker: 'Showing days',
         headline,
         sub: `${count(stats.entries, unit.one, unit.many)} across ${count(stats.activeDays, 'day', 'days')} in ${yp}`,
-        caption: `${stats.activeDays} ${plural(stats.activeDays, 'day', 'days')} with something on in ${yp}. Made with After Credits.`,
+        caption: `${stats.activeDays} ${plural(stats.activeDays, 'day', 'days')} with something on in ${yp}. Made with Wrapflix.`,
         description,
       },
       hidden: null,
@@ -144,16 +160,17 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       ...base,
       id: 'streak',
       family: 'streak',
-      chapter: 'The streak',
+      chapter: 'No days off',
+      sfx: '[cliffhanger music]',
       length: run.length,
       run,
       runDates,
       tiedRuns,
       copy: {
-        kicker: 'Your longest run',
+        kicker: 'Binge streak',
         headline,
         sub: tiedRuns > 0 ? `${range} · first of ${tiedRuns + 1} equal runs` : range,
-        caption: `My longest run in ${yp}: ${run.length} days in a row, ${range}. Made with After Credits.`,
+        caption: `My longest run in ${yp}: ${run.length} days in a row, ${range}. Made with Wrapflix.`,
         description: `Your longest run of consecutive active days was ${run.length} days, from ${formatLongDate(run.start)} to ${formatLongDate(run.end)}.${tieNote}${
           tiedRuns > 0 ? ` All equal runs: ${stats.longestStreak.runs.map((r) => formatRange(r.start, r.end)).join('; ')}.` : ''
         }`,
@@ -177,16 +194,44 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       ...base,
       id: 'months',
       family: 'months',
-      chapter: 'By the month',
+      chapter: 'Peak season',
+      sfx: '[applause]',
       months: stats.months,
       leaders,
       entries: stats.entries,
       copy: {
-        kicker: 'By the month',
+        kicker: 'Peak season',
         headline,
         sub: leaders.length === 1 ? `Your busiest month of ${yp}` : `Your busiest months of ${yp}`,
-        caption: `${headline} Made with After Credits.`,
+        caption: `${headline} Made with Wrapflix.`,
         description: `${headline} ${MONTHS.map((m, i) => `${m}: ${fmt(stats.months[i]!)}`).join(', ')}.`,
+      },
+      hidden: null,
+    });
+  }
+
+  // Your go-to day of the week (needs at least two weekdays to compare)
+  if (stats.weekdays.filter((n) => n > 0).length >= 2) {
+    const leaders = stats.weekdayLeaders;
+    const top = stats.weekdays[leaders[0]!]!;
+    const names = leaders.map((i) => WEEKDAYS[i]!);
+    const headline =
+      leaders.length === 1 ? `${names[0]} was your go-to day.` : leaders.length <= 3 ? `${joinList(names)} tied as your go-to days.` : `${leaders.length} days tied as your go-to day.`;
+    scenes.push({
+      ...base,
+      id: 'weekday',
+      family: 'weekday',
+      chapter: 'Appointment viewing',
+      sfx: '[popcorn popping]',
+      weekdays: stats.weekdays,
+      leaders,
+      entries: stats.entries,
+      copy: {
+        kicker: 'Your go-to day',
+        headline,
+        sub: leaders.length === 1 ? `${count(top, unit.one, unit.many)} on ${names[0]}s` : `${count(top, unit.one, unit.many)} each`,
+        caption: `${headline} Made with Wrapflix.`,
+        description: `${headline} ${WEEKDAYS.map((d, i) => `${d}: ${fmt(stats.weekdays[i]!)}`).join(', ')}.`,
       },
       hidden: null,
     });
@@ -206,23 +251,24 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       ...base,
       id: 'day',
       family: 'day',
-      chapter: 'Your biggest day',
+      chapter: 'The marathon',
+      sfx: '[couch creaks]',
       date: busiest.date,
       count: busiest.count,
       titles: busiest.titles,
       tiedWith,
       copy: {
-        kicker: 'Your biggest day',
+        kicker: 'Marathon day',
         headline,
         sub: tiedWith > 0 ? `Earliest of ${tiedWith + 1} tied days` : `${count(busiest.titles.length, 'title', 'titles')} that day`,
-        caption: `My biggest day of ${yp}: ${formatLongDate(busiest.date)}, with ${count(busiest.count, unit.one, unit.many)}. Made with After Credits.`,
+        caption: `My biggest day of ${yp}: ${formatLongDate(busiest.date)}, with ${count(busiest.count, unit.one, unit.many)}. Made with Wrapflix.`,
         description: `${headline} ${titleLine}${tieLine}`,
       },
       hidden: {
-        kicker: 'Your biggest day',
+        kicker: 'Marathon day',
         headline,
         sub: tiedWith > 0 ? `Earliest of ${tiedWith + 1} tied days` : `${count(busiest.titles.length, 'title', 'titles')} that day`,
-        caption: `My biggest day of ${yp}: ${formatLongDate(busiest.date)}, with ${count(busiest.count, unit.one, unit.many)}. Made with After Credits.`,
+        caption: `My biggest day of ${yp}: ${formatLongDate(busiest.date)}, with ${count(busiest.count, unit.one, unit.many)}. Made with Wrapflix.`,
         description: `${headline} ${count(busiest.titles.length, 'different title', 'different titles')} that day.${tieLine}`,
       },
     });
@@ -239,25 +285,26 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       ...base,
       id: 'title',
       family: 'title',
-      chapter: 'The return',
+      chapter: 'On repeat',
+      sfx: '[rewind noises]',
       title: top.title,
       days: top.days,
       entries: top.entries,
       tiedWith,
       copy: {
-        kicker: tiedWith > 0 ? 'Tied for most returns' : 'This title kept coming back',
+        kicker: tiedWith > 0 ? 'Tied for most returns' : 'On repeat',
         headline,
         sub,
-        caption: `${top.title} kept coming back in ${yp}: logged on ${top.days} days. Made with After Credits.`,
+        caption: `${top.title} kept coming back in ${yp}: logged on ${top.days} days. Made with Wrapflix.`,
         description: `${top.title} was logged on ${count(top.days, 'different day', 'different days')}, between ${formatLongDate(top.first, false)} and ${formatLongDate(top.last, false)}.${
           tiedWith > 0 ? ` Tied with ${joinList(stats.returningTitles.filter((t) => t.rank === 1).slice(1).map((t) => t.title))}.` : ''
         }`,
       },
       hidden: {
-        kicker: 'Something kept coming back',
+        kicker: 'On repeat',
         headline: hiddenHeadline.charAt(0).toUpperCase() + hiddenHeadline.slice(1),
         sub: `Logged on ${count(top.days, 'day', 'days')}`,
-        caption: `One title kept coming back in ${yp}: logged on ${top.days} days. Made with After Credits.`,
+        caption: `One title kept coming back in ${yp}: logged on ${top.days} days. Made with Wrapflix.`,
         description: `Your most-returned title was logged on ${count(top.days, 'different day', 'different days')}. Title names are hidden.`,
       },
     });
@@ -271,22 +318,23 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       ...base,
       id: 'series',
       family: 'series',
-      chapter: 'A recognized series',
+      chapter: 'Season pass',
+      sfx: '[“Previously on…”]',
       series: s.series,
       episodes: s.episodes,
       days: s.days,
       copy: {
-        kicker: 'A recognized series',
+        kicker: 'Season pass',
         headline,
         sub: `${s.series} · across ${count(s.days, 'day', 'days')}`,
-        caption: `${s.series}: ${s.episodes} different episodes logged in ${yp}. Made with After Credits.`,
+        caption: `${s.series}: ${s.episodes} different episodes logged in ${yp}. Made with Wrapflix.`,
         description: `${s.series} had ${count(s.episodes, 'different episode title', 'different episode titles')} logged across ${count(s.days, 'day', 'days')}. Series are recognized only from explicit season, part or limited-series markers in titles.`,
       },
       hidden: {
-        kicker: 'A recognized series',
+        kicker: 'Season pass',
         headline,
         sub: `Across ${count(s.days, 'day', 'days')}`,
-        caption: `One series, ${s.episodes} different episodes logged in ${yp}. Made with After Credits.`,
+        caption: `One series, ${s.episodes} different episodes logged in ${yp}. Made with Wrapflix.`,
         description: `One recognized series had ${count(s.episodes, 'different episode title', 'different episode titles')} across ${count(s.days, 'day', 'days')}. Title names are hidden.`,
       },
     });
@@ -304,22 +352,23 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       ...base,
       id: 'ranking',
       family: 'ranking',
-      chapter: 'Top returns',
+      chapter: 'The ensemble',
+      sfx: '[drumroll]',
       rows,
       tiedBeyond,
       returning: stats.returningTitles.length,
       copy: {
-        kicker: 'Titles that kept coming back',
+        kicker: `Your top ${rows.length}`,
         headline,
         sub: 'Ranked by days logged',
-        caption: `My most-returned titles of ${yp}: ${rows.slice(0, 3).map((r) => r.title).join(', ')}. Made with After Credits.`,
+        caption: `My most-returned titles of ${yp}: ${rows.slice(0, 3).map((r) => r.title).join(', ')}. Made with Wrapflix.`,
         description: `${headline} ${list}.${tieNote}`,
       },
       hidden: {
-        kicker: 'Titles that kept coming back',
+        kicker: `Your top ${rows.length}`,
         headline,
         sub: 'Ranked by days logged · names hidden',
-        caption: `${stats.returningTitles.length} titles came back on more than one day in ${yp}. Made with After Credits.`,
+        caption: `${stats.returningTitles.length} titles came back on more than one day in ${yp}. Made with Wrapflix.`,
         description: `${headline} The top ${rows.length} were logged on ${joinList(rows.map((r) => String(r.days)))} days. Title names are hidden.`,
       },
     });
@@ -335,15 +384,16 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       ...base,
       id: 'playback',
       family: 'playback',
-      chapter: 'Recorded playback',
+      chapter: 'Prime time',
+      sfx: '[TV hum]',
       seconds: pb.totalSeconds,
       bands: pb.bands,
       leaders: pb.bandLeaders,
       copy: {
-        kicker: 'Recorded playback',
+        kicker: 'Screen time',
         headline,
         sub,
-        caption: `${formatPlayback(pb.totalSeconds)} of recorded playback in ${yp}. Made with After Credits.`,
+        caption: `${formatPlayback(pb.totalSeconds)} of recorded playback in ${yp}. Made with Wrapflix.`,
         description: `${headline} Session starts by local time: ${pb.bands.map((b) => `${b.label} (${b.range}) ${b.starts}`).join(', ')}. Overlapping sessions can add up, and recorded playback does not show attention or completion.`,
       },
       hidden: null,
@@ -369,7 +419,8 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       ...base,
       id: 'poster',
       family: 'poster',
-      chapter: 'Your poster',
+      chapter: 'Season finale',
+      sfx: '[credits music]',
       activeDays: stats.activeDays,
       entries: stats.entries,
       distinctTitles: stats.distinctTitles,
@@ -378,25 +429,30 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       activeDates: stats.activeDates,
       months: stats.months,
       monthLeaders: stats.monthLeaders,
+      weekdayLeaders: stats.weekdayLeaders,
       copy: {
-        kicker: 'End credits',
+        kicker: 'That’s a wrap',
         headline,
         sub: facts,
-        caption: `My ${yp} after the credits: ${facts}${featured ? `. ${featured.title}${featured.days > 1 ? ` logged on ${featured.days} days` : ''}` : ''}. Made with After Credits.`,
+        caption: `My ${yp}, wrapped: ${facts}${featured ? `. ${featured.title}${featured.days > 1 ? ` logged on ${featured.days} days` : ''}` : ''}. Made with Wrapflix.`,
         description: `Year poster for ${yp}: ${facts}.${featured ? ` Featured title: ${featured.title}${featured.days > 1 ? `, logged on ${featured.days} days` : ''}.` : ''}`,
       },
       hidden: featured
         ? {
-            kicker: 'End credits',
+            kicker: 'That’s a wrap',
             headline,
             sub: facts,
-            caption: `My ${yp} after the credits: ${facts}, ${count(stats.distinctTitles, 'logged title', 'logged titles')}. Made with After Credits.`,
+            caption: `My ${yp}, wrapped: ${facts}, ${count(stats.distinctTitles, 'logged title', 'logged titles')}. Made with Wrapflix.`,
             description: `Year poster for ${yp}: ${facts}, ${count(stats.distinctTitles, 'logged title', 'logged titles')}. Title names are hidden.`,
           }
         : null,
     });
   }
 
+  scenes.forEach((scene, i) => {
+    scene.episode = i + 1;
+    scene.episodes = scenes.length;
+  });
   return scenes;
 }
 

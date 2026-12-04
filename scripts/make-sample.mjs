@@ -1,4 +1,4 @@
-// Generates public/sample/after-credits-sample.csv: a deterministic, invented viewing history.
+// Generates public/sample/wrapflix-sample.csv: a deterministic, invented viewing history.
 // Every title is made up for this project. Dates use the M/D/YY style of the quick export.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -70,7 +70,7 @@ for (const [m, d, t] of [
 // Newest first, like the export.
 rows.sort((a, b) => b[2] - a[2]);
 const csv = ['Title,Date', ...rows.map(([t, d]) => `"${t.replaceAll('"', '""')}","${d}"`)].join('\n') + '\n';
-const out = join(root, 'public', 'sample', 'after-credits-sample.csv');
+const out = join(root, 'public', 'sample', 'wrapflix-sample.csv');
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, csv);
 console.log(`Wrote ${rows.length} rows to ${out}`);

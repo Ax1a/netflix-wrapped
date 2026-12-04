@@ -1,20 +1,23 @@
 import type { Metadata, Viewport } from 'next';
-import '@fontsource/barlow-condensed/700.css';
-import '@fontsource/barlow-condensed/800.css';
-import '@fontsource-variable/bricolage-grotesque/index.css';
+import '@fontsource/bebas-neue/400.css';
+import '@fontsource-variable/fraunces/index.css';
+import '@fontsource-variable/fraunces/wght-italic.css';
+import '@fontsource-variable/figtree/index.css';
+import '@fontsource/space-mono/400.css';
+import '@fontsource/space-mono/700.css';
 import './globals.css';
 import { SessionProvider } from '@/features/recap/SessionProvider';
 
 export const metadata: Metadata = {
-  title: 'After Credits · an independent recap for your Netflix viewing history',
+  title: 'Wrapflix · your Netflix year, wrapped',
   description:
-    'Turn your Netflix viewing-history CSV into a short animated year recap and a poster for stories and feed posts. Your file stays on your device.',
+    'Wrapflix turns your Netflix viewing-history CSV into a binge-worthy year-in-review story and shareable posters. An unofficial fan project: your file stays on your device.',
   referrer: 'no-referrer',
   robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#151317',
+  themeColor: '#141414',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
