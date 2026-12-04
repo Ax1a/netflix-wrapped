@@ -42,19 +42,6 @@
   pointer-events: auto;
 }
 
-.kicker {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 0.8125rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #e5e5e5;
-}
-
 .title {
   display: grid;
   justify-items: start;
@@ -156,19 +143,25 @@
   font-size: 1.125rem;
 }
 
+/* The privacy promise and the local-saving switch, kept quiet under the buttons. */
+.finePrint {
+  display: grid;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--grey);
+}
+
 .assure {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 0.9375rem;
-  color: var(--grey);
 }
 
 .assure svg {
   flex: none;
   width: 16px;
   height: 16px;
-  margin-top: 4px;
+  margin-top: 2px;
   color: var(--amber);
 }
 
@@ -184,9 +177,12 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 10px;
-  font-size: 0.9rem;
   cursor: pointer;
+}
+
+.saveHistory strong {
+  font-weight: 600;
+  color: #e5e5e5;
 }
 
 .saveHistory input {
@@ -195,8 +191,9 @@
 }
 
 .saveHint {
-  font-size: 0.875rem;
-  color: var(--grey);
+  margin-top: 2px;
+  padding-left: 24px;
+  font-size: 0.8125rem;
 }
 
 .resume {
