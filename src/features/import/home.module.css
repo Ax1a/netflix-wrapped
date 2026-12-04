@@ -5,7 +5,7 @@
   min-height: min(92vh, 860px);
   display: grid;
   align-items: end;
-  padding: 120px 0 clamp(48px, 7vw, 96px);
+  padding: clamp(128px, 10vw, 152px) 0 clamp(48px, 7vw, 96px);
   overflow: hidden;
   background:
     radial-gradient(60% 70% at 78% 40%, rgba(229, 9, 20, 0.32), transparent 70%),
@@ -37,9 +37,15 @@
   pointer-events: none;
 }
 
+/* The fan starts at 46% of the width, so the copy stops a little short of it at every desktop size. */
 .billboardCopy > * {
-  max-width: 600px;
+  max-width: min(600px, 46vw - var(--edge) - 40px);
   pointer-events: auto;
+}
+
+/* The title sits above the fan, so it keeps the full column even where the paragraphs stop short. */
+.billboardCopy > .title {
+  max-width: 640px;
 }
 
 .title {
@@ -66,7 +72,7 @@
   margin-top: -4px;
   font-family: var(--font-brand);
   font-weight: 400;
-  font-size: clamp(4.6rem, 2rem + 11vw, 9.5rem);
+  font-size: clamp(4.6rem, 1rem + 8.6vw, 9.5rem);
   line-height: 0.86;
   letter-spacing: 0.01em;
   text-transform: uppercase;
@@ -124,11 +130,35 @@
 }
 
 .lede {
-  max-width: 34em;
   font-size: clamp(1rem, 0.95rem + 0.3vw, 1.2rem);
   line-height: 1.6;
   color: #e5e5e5;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+/* "Starring / Episodes / This season is": quiet labels, brighter values. */
+.credits {
+  display: grid;
+  gap: 4px;
+  margin: clamp(16px, 1.8vw, 22px) 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+/* Each credit reads as one running line, so a long list wraps after its label rather than below it. */
+.credits dt,
+.credits dd {
+  display: inline;
+}
+
+.credits dt {
+  margin-right: 0.35em;
+  color: var(--grey);
+}
+
+.credits dd {
+  margin: 0;
+  color: #e5e5e5;
 }
 
 .actions {
@@ -156,6 +186,9 @@
 .finePrint {
   display: grid;
   gap: 12px;
+  max-width: 480px;
+  padding-top: clamp(16px, 2vw, 22px);
+  border-top: 1px solid var(--line);
   font-size: 0.875rem;
   color: var(--grey);
 }
@@ -271,12 +304,16 @@
   background: linear-gradient(160deg, #222, #121212);
 }
 
-/* Phones and small tablets: the fan sits above the copy. */
-@media (max-width: 860px) {
+/* Phones, tablets and small laptops: side by side, the copy column gets too narrow, so the fan sits above it. */
+@media (max-width: 1100px) {
   .billboard {
     min-height: 0;
     padding-top: 128px;
     align-items: start;
+  }
+
+  .billboardCopy > * {
+    max-width: 600px;
   }
 
   .billboardArt {

@@ -87,8 +87,24 @@ export function HomeScreen() {
               <span className={styles.badge}>CC</span>
             </p>
             <p className={styles.lede}>
-              Drop in your Netflix viewing history and watch your year play out as a TV season, with a poster finale to share.
+              Drop in your Netflix viewing history and watch your year play out as a TV season: short episodes about your streaks, your
+              peak month and the show you couldn&rsquo;t quit. The finale is a poster made for sharing.
             </p>
+            {/* Title-page credits, the way a streaming service lists cast and genres under a synopsis. */}
+            <dl className={styles.credits}>
+              <div>
+                <dt>Starring:</dt>
+                <dd>You, and everything you pressed play on</dd>
+              </div>
+              <div>
+                <dt>Episodes:</dt>
+                <dd>Showing up, Peak season, The marathon and more</dd>
+              </div>
+              <div>
+                <dt>This season is:</dt>
+                <dd>Private, personal, made to share</dd>
+              </div>
+            </dl>
             <div className={styles.actions}>
               <FilePickButton className="btn btn-play" describedBy="file-note local-saving">
                 <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
