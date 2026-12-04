@@ -74,7 +74,7 @@ export function SiteFooter() {
             <Link href="/privacy">Privacy</Link>
           </li>
           <li>
-            <a href="https://github.com/Ax1a/netflix-wrapped/tree/feat/after-credits-v1" rel="noreferrer noopener" target="_blank">
+            <a href="https://github.com/Ax1a/netflix-wrapped" rel="noreferrer noopener" target="_blank">
               Source code
             </a>
           </li>

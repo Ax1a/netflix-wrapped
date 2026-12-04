@@ -79,8 +79,8 @@ export function paintScaled(canvas: HTMLCanvasElement, drawing: Drawing, cssWidt
   paint(ctx, drawing, w / drawing.width, artwork);
 }
 
-/** Full-resolution PNG for the selected card only (plan §8 budget: draw one card at full size). */
-export async function renderPng(o: CardOptions): Promise<Blob> {
+/** Full-resolution PNG for the selected card only (plan §8 budget: draw one card at full size), with any posters already loaded. */
+export async function renderPng(o: CardOptions, artwork?: PosterArtwork): Promise<Blob> {
   await ensureFonts();
   const P = PRESETS[o.preset];
   const canvas = document.createElement('canvas');
@@ -88,7 +88,7 @@ export async function renderPng(o: CardOptions): Promise<Blob> {
   canvas.height = P.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable');
-  paint(ctx, drawingFor({ ...o, t: 1 }));
+  paint(ctx, drawingFor({ ...o, t: 1 }), 1, artwork);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   canvas.width = canvas.height = 0; // release the backing store
   if (!blob) throw new Error('PNG encoding failed');

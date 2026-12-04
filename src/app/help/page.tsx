@@ -75,7 +75,7 @@ export default function HelpPage() {
             <li>One UTF-8 CSV at a time, up to 10 MB and 50,000 rows. Titles longer than 2,048 characters are skipped.</li>
             <li>If every date in a file could be day-first or month-first, we ask once which it is.</li>
             <li>A date cannot tell us the order in which titles were played on that day.</li>
-            <li>Posters come from TMDB. A title TMDB cannot match, and every exported PNG, uses a plain cover.</li>
+            <li>Movie and TV artwork comes from TMDB, in episodes and in saved posters. A title TMDB cannot match, or a poster with title names turned off, uses a plain cover.</li>
             <li>Posters are PNG images. Animated video export is not available yet.</li>
           </ul>
         </section>

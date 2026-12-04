@@ -39,7 +39,7 @@ Turn local saving off before importing to keep the recap in tab memory only. Tur
 
 ### Movie and TV artwork
 
-Episodes show TMDB artwork for the titles featured in your recap. Wrapflix sends only those title names to TMDB through its host. Unmatched titles and exported PNGs use plain covers. The sample uses invented titles, so it never looks anything up.
+Episodes and the posters you save or share show TMDB artwork for the titles featured in your recap. Wrapflix sends only those title names to TMDB through its host. Unmatched titles, and posters with **Show title names** turned off, use plain covers. The sample uses invented titles, so it never looks anything up.
 
 Posters come from a Cloudflare Pages Function (`functions/api/artwork.ts`) that holds the TMDB token on the server. The browser never sees it. `pnpm dev` does not run that function, so episodes use plain covers there.
 

@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
-import { copyFor } from '@/domain/story/buildScenes';
+import { copyFor, type SceneModel } from '@/domain/story/buildScenes';
 import { SceneCanvas } from '@/components/SceneCanvas';
 import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
 import { countEvent } from '@/platform/ratings';
 import { renderPng } from '@/rendering/canvas';
+import type { PosterArtwork } from '@/rendering/drawing';
 import { LAYOUT_VERSION, PRESETS, PRESET_ORDER } from '@/rendering/presets';
 import { storyTheme } from '@/rendering/storyThemes';
 import { THEMES, THEME_ORDER } from '@/rendering/tokens';
@@ -15,9 +16,19 @@ import { FilePickButton } from '../import/FilePickButton';
 import { ImportFlow } from '../import/ImportFlow';
 import { SaveHistoryToggle } from '../import/SaveHistoryToggle';
 import { playSample } from '../import/importer';
-import { dispatch, useScenes, useSession } from '../recap/session';
+import { dispatch, type Recap, useScenes, useSession } from '../recap/session';
+import { sceneArtwork } from '../recap/usePosterArtwork';
 import { openStory } from '../recap/StoryPlayer';
 import styles from './studio.module.css';
+
+// A slow artwork lookup should not hold the PNG back for long; it falls back to plain covers.
+const ARTWORK_WAIT_MS = 8000;
+
+function posterArtFor(scene: SceneModel, recap: Recap, hideTitles: boolean): Promise<PosterArtwork | undefined> {
+  if (hideTitles) return Promise.resolve(undefined);
+  const timeout = new Promise<undefined>((resolve) => window.setTimeout(() => resolve(undefined), ARTWORK_WAIT_MS));
+  return Promise.race([sceneArtwork(scene, recap).catch(() => undefined), timeout]);
+}
 
 interface Prepared {
   key: string;
@@ -55,7 +66,7 @@ export function StudioScreen() {
 
   // Prepare the PNG for the current settings; release the previous one immediately.
   useEffect(() => {
-    if (!scene || !key) return;
+    if (!scene || !key || !recap) return;
     let live = true;
     const old = preparedRef.current;
     preparedRef.current = null;
@@ -67,7 +78,8 @@ export function StudioScreen() {
       setStatus('preparing');
       setMessage(null);
     });
-    renderPng({ scene, preset: studio.preset, theme, hideTitles })
+    posterArtFor(scene, recap, hideTitles)
+      .then((artwork) => renderPng({ scene, preset: studio.preset, theme, hideTitles }, artwork))
       .then((blob) => {
         if (!live) return;
         const name = `wrapflix-${scene.year}${scene.id === 'poster' ? '' : `-${scene.id}`}-${studio.preset}.png`;
@@ -82,7 +94,7 @@ export function StudioScreen() {
     return () => {
       live = false;
     };
-  }, [key, scene, studio.preset, theme, hideTitles, attempt]);
+  }, [key, scene, recap, studio.preset, theme, hideTitles, attempt]);
 
   // Release the last object URL when leaving the studio.
   useEffect(
@@ -181,7 +193,7 @@ export function StudioScreen() {
         <div className={styles.layout}>
           <figure className={`grain ${styles.stagePaper}`} data-preset={studio.preset} style={{ '--mood': theme.bg } as React.CSSProperties}>
             <div className={styles.previewWrap} style={{ aspectRatio: `${preset.width} / ${preset.height}` }}>
-              <SceneCanvas scene={scene} preset={studio.preset} theme={theme} hideTitles={hideTitles} className={styles.preview} />
+              <SceneCanvas scene={scene} preset={studio.preset} theme={theme} hideTitles={hideTitles} className={styles.preview} showArtwork />
             </div>
             <figcaption className={styles.figcaption}>
               <span className={styles.dims}>

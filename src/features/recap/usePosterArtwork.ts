@@ -69,29 +69,35 @@ function loadPoster(cache: Map<string, Promise<ImageBitmap | null>>, label: stri
 }
 
 /**
- * TMDB posters for the titles a scene features. Always on for personal seasons; the sample uses
- * invented titles, so it never looks anything up. Only title names leave the device (plan §5).
+ * Look up TMDB posters for the titles a scene features, keyed by the title as the layout prints it.
+ * Resolves to undefined when the host has no artwork function or nothing matched. Only title names
+ * leave the device (plan §5).
  */
+export async function sceneArtwork(scene: SceneModel, recap: Recap): Promise<PosterArtwork | undefined> {
+  if (recap.source === 'sample') return undefined;
+  const titles = titlesFor(scene);
+  if (!titles.length || !(await artworkAvailable())) return undefined;
+  let cache = caches.get(recap);
+  if (!cache) {
+    cache = new Map();
+    caches.set(recap, cache);
+  }
+  const posters = cache;
+  const found = await Promise.all(titles.map(async (title) => [title, await loadPoster(posters, title, scene.family === 'series')] as const));
+  const artwork = new Map(found.filter((poster): poster is readonly [string, ImageBitmap] => poster[1] !== null));
+  return artwork.size ? artwork : undefined;
+}
+
+/** Posters for a visible card. Always on for personal seasons; the sample uses invented titles and never looks anything up. */
 export function usePosterArtwork(scene: SceneModel | undefined, visible: boolean): PosterArtwork | undefined {
   const recap = useSession((s) => (visible && s.recap?.source !== 'sample' ? s.recap : null));
   const [result, setResult] = useState<{ scene: SceneModel; artwork: PosterArtwork }>();
 
   useEffect(() => {
     if (!scene || !recap) return;
-    const titles = titlesFor(scene);
-    if (!titles.length) return;
-    let cache = caches.get(recap);
-    if (!cache) {
-      cache = new Map();
-      caches.set(recap, cache);
-    }
-    const posters = cache;
     let current = true;
-    void artworkAvailable().then(async (available) => {
-      if (!available || !current) return;
-      const found = await Promise.all(titles.map(async (title) => [title, await loadPoster(posters, title, scene.family === 'series')] as const));
-      const artwork = new Map(found.filter((poster): poster is readonly [string, ImageBitmap] => poster[1] !== null));
-      if (current && artwork.size) setResult({ scene, artwork });
+    void sceneArtwork(scene, recap).then((artwork) => {
+      if (current && artwork) setResult({ scene, artwork });
     });
     return () => {
       current = false;
