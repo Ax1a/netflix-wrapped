@@ -99,6 +99,14 @@ describe('calendar rules', () => {
     const poster = scenes.at(-1)!;
     if (poster.family === 'poster') expect(poster.featured).toEqual({ title: 'Solo Film', days: 1 });
   });
+
+  it('features the top series when no single title came back', () => {
+    const rows = ['Dawn', 'Dusk', 'Noon'].map((ep, i) => `Black Clover: Black Clover III: ${ep},2026-03-0${i + 1}`);
+    const { records } = importText(`Title,Date\n${rows.join('\n')}\nNight Bus,2026-03-04\n`);
+    const scenes = buildScenes(computeYearStats(records, 2026, 'quick')!, { currentYear: 2027 });
+    const poster = scenes.at(-1)!;
+    if (poster.family === 'poster') expect(poster.featured).toEqual({ title: 'Black Clover', days: 3 });
+  });
 });
 
 describe('ranking', () => {
