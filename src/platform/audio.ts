@@ -2,39 +2,47 @@
  * The recap soundtrack (plan §3 "Music is feasible in the browser").
  *
  * An original, upbeat "Season Mode" loop is synthesized on-device with Web Audio: no audio files,
- * no rights to clear. 112 BPM in A minor (Am, F, C, G): a punchy kick, claps, ticking hats, a
- * bouncing octave bass, a sparkly echoing arpeggio and a soft pad. Each new episode gets a short
- * channel-flip whoosh and a two-note pluck; the finale gets a rising arpeggio.
+ * no rights to clear. 124 BPM in C major (C, G, Am, F): a four-on-the-floor kick, claps, off-beat
+ * open hats and chord stabs, a syncopated octave bass and a bright, echoing lead hook, with a snare
+ * fill into every new phrase. Each new episode gets a short channel-flip whoosh and a two-note
+ * pluck; the finale gets a rising arpeggio.
  *
  * Browsers only allow sound after a user gesture, so the buttons that lead into the recap call
  * `unlock()` inside their click handlers; the player then starts the music as soon as it opens.
  */
 
-const BPM = 112;
+const BPM = 124;
 const STEP = 60 / BPM / 4; // sixteenth notes
 const STEPS = 64; // four bars
 const LOOKAHEAD = 0.15;
 
-// Bass roots (Hz): A1, F1, C2, G1.
-const ROOTS = [55, 43.65, 65.41, 49];
-// Arpeggio chord tones per bar (Hz): Am, F, C, G.
-const CHORDS = [
-  [440, 523.25, 659.25],
-  [349.23, 440, 523.25],
-  [523.25, 659.25, 783.99],
-  [392, 493.88, 587.33],
+// Bass roots (Hz): C2, G1, A1, F1.
+const ROOTS = [65.41, 49, 55, 43.65];
+// Off-beat chord stabs per bar (Hz): C, G/B, Am, F/C.
+const STABS = [
+  [261.63, 329.63, 392],
+  [246.94, 293.66, 392],
+  [261.63, 329.63, 440],
+  [261.63, 349.23, 440],
 ];
-const PAD = [
-  [220, 261.63, 329.63],
-  [174.61, 220, 261.63],
-  [196, 261.63, 329.63],
-  [196, 246.94, 293.66],
+// Bass on the sixteenths: semitones above the root, or null for a rest. A 3-3-2 push that never sits still.
+const BASS: (number | null)[] = [0, null, null, 12, null, null, 0, null, 7, null, 12, null, 0, null, 12, null];
+// The lead hook, one bar per chord, on the same 3-3-2 grid (Hz, 0 = rest).
+const E5 = 659.25;
+const G5 = 783.99;
+const A5 = 880;
+const B5 = 987.77;
+const C6 = 1046.5;
+const D5 = 587.33;
+const C5 = 523.25;
+const F5 = 698.46;
+const HOOK = [
+  [E5, 0, 0, G5, 0, 0, C6, 0, G5, 0, E5, 0, G5, 0, A5, 0],
+  [D5, 0, 0, G5, 0, 0, B5, 0, G5, 0, D5, 0, G5, 0, B5, 0],
+  [C5, 0, 0, E5, 0, 0, A5, 0, E5, 0, C5, 0, E5, 0, G5, 0],
+  [C5, 0, 0, F5, 0, 0, A5, 0, C6, 0, A5, 0, G5, 0, F5, 0],
 ];
-// Semitone offsets for the bass on each eighth note of a bar.
-const BASS = [0, 12, 0, 12, 0, 12, 7, 12];
-// Which chord tone the arpeggio plays on each sixteenth (3 = top note an octave up).
-const ARP = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 2, 3, 2, 1];
-const KICK = new Set([0, 8, 10]);
+const KICK = new Set([0, 4, 8, 12]);
 const CLAP = new Set([4, 12]);
 
 type AudioCtor = typeof AudioContext;
@@ -130,10 +138,10 @@ class Soundtrack {
     const t0 = this.ctx.currentTime + 0.02;
     this.whoosh(t0);
     if (kind === 'finale') {
-      [440, 523.25, 659.25, 880, 1046.5].forEach((f, i) => this.tone(f, t0 + 0.1 + i * 0.07, 0.5, 'triangle', 0.09, 5000, 0.005, true));
+      [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => this.tone(f, t0 + 0.1 + i * 0.07, 0.5, 'triangle', 0.09, 5000, 0.005, true));
     } else {
-      this.tone(659.25, t0 + 0.08, 0.3, 'triangle', 0.09, 5000, 0.004, true);
-      this.tone(880, t0 + 0.17, 0.42, 'triangle', 0.09, 5000, 0.004, true);
+      this.tone(783.99, t0 + 0.08, 0.3, 'triangle', 0.09, 5000, 0.004, true);
+      this.tone(1046.5, t0 + 0.17, 0.42, 'triangle', 0.09, 5000, 0.004, true);
     }
   }
 
@@ -197,20 +205,24 @@ class Soundtrack {
   private playStep(i: number, t: number) {
     const bar = Math.floor(i / 16) % 4;
     const s = i % 16;
-    if (KICK.has(s)) this.kick(t);
-    if (CLAP.has(s)) this.clap(t);
-    // Hats: offbeat eighths, ghosted sixteenths, an open hat into each new phrase.
-    if (s % 4 === 2) this.hat(t, 0.06, 0.045);
-    else if (s % 2 === 1) this.hat(t, 0.02, 0.03);
-    if (bar === 3 && s === 14) this.hat(t, 0.05, 0.22);
-    // Bouncing octave bass on the eighths.
-    if (s % 2 === 0) this.tone(ROOTS[bar]! * 2 ** (BASS[s / 2]! / 12), t, STEP * 1.7, 'sawtooth', 0.16, 520, 0.005);
-    // Sparkly arpeggio through the echo.
-    const chord = CHORDS[bar]!;
-    const n = ARP[s]!;
-    this.tone(n === 3 ? chord[0]! * 2 : chord[n]!, t, STEP * 1.4, 'square', 0.022, 2600, 0.003, true);
-    // A soft pad under each bar.
-    if (s === 0) for (const f of PAD[bar]!) this.tone(f, t, STEP * 16 * 0.97, 'sawtooth', 0.012, 1100, 0.25);
+    const fill = bar === 3 && s >= 12;
+    // Four on the floor, claps on two and four; the last beat of the phrase rolls a snare instead.
+    if (KICK.has(s) && !(fill && s > 12)) this.kick(t);
+    if (CLAP.has(s) && !fill) this.clap(t);
+    if (fill) this.snare(t, 0.08 + (s - 12) * 0.04);
+    // Open hats on the off-beats, ticking sixteenths in between.
+    if (s % 4 === 2) this.hat(t, 0.075, 0.09);
+    else this.hat(t, s % 2 === 1 ? 0.024 : 0.014, 0.028);
+    // A soft crash at the top of each phrase.
+    if (bar === 0 && s === 0) this.noiseHit(t, 'highpass', 5200, 0.05, 0.9, 0.5);
+    // Syncopated octave bass.
+    const semis = BASS[s];
+    if (semis != null) this.tone(ROOTS[bar]! * 2 ** (semis / 12), t, STEP * 1.6, 'sawtooth', 0.17, 640, 0.004);
+    // Off-beat chord stabs: the "up" in upbeat.
+    if (s % 4 === 2) for (const f of STABS[bar]!) this.tone(f, t, STEP * 1.1, 'sawtooth', 0.017, 2200, 0.003);
+    // The hook, through the echo.
+    const note = HOOK[bar]![s]!;
+    if (note) this.tone(note, t, STEP * 2.2, 'square', 0.03, 3400, 0.003, true);
   }
 
   private tone(freq: number, t: number, dur: number, type: OscillatorType, level: number, cutoff = 2400, attack = 0.008, echoed = false) {
@@ -264,6 +276,11 @@ class Soundtrack {
   private clap(t: number) {
     // Three quick bursts read as hands clapping.
     for (const d of [0, 0.011, 0.023]) this.noiseHit(t + d, 'bandpass', 1500, 0.22, 0.13, 1.1);
+  }
+
+  private snare(t: number, level: number) {
+    this.noiseHit(t, 'bandpass', 1900, level, 0.11, 0.9);
+    this.tone(196, t, 0.07, 'triangle', level * 0.8, 1200, 0.002);
   }
 
   private hat(t: number, level: number, decay: number) {
