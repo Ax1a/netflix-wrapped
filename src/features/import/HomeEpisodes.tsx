@@ -1,10 +1,11 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import type { SceneFamily } from '@/domain/story/buildScenes';
 import { familyTheme, storyTheme } from '@/rendering/storyThemes';
 import { THEMES } from '@/rendering/tokens';
+import { useScrollLinkedRow } from '@/components/useScrollLinkedRow';
 import { dispatch, scenesFor, useSession } from '../recap/session';
 import { openStory } from '../recap/StoryPlayer';
 import styles from './home.module.css';
@@ -20,7 +21,8 @@ const GUIDE: { family: SceneFamily; title: string; blurb: string }[] = [
   { family: 'series', title: 'Season pass', blurb: 'The series you followed furthest.' },
   { family: 'ranking', title: 'The ensemble', blurb: 'Your most-returned titles, as end credits.' },
   { family: 'playback', title: 'Prime time', blurb: 'When you press play, on a 24-hour dial. Detailed files only.' },
-  { family: 'poster', title: 'Season finale', blurb: 'A poster sized for your story or feed.' },
+  { family: 'top', title: 'Top of the charts', blurb: 'Your five most-watched shows and movies.' },
+  { family: 'poster', title: 'Season finale', blurb: 'Your year on one card, sized for your story or feed.' },
 ];
 
 export function HomeEpisodes() {
@@ -34,69 +36,7 @@ export function HomeEpisodes() {
     ? scenes.map((scene) => ({ id: scene.id, title: scene.chapter, art: scene.copy.headline, blurb: scene.copy.sub, theme: storyTheme(scene) }))
     : GUIDE.map((item) => ({ id: item.family, title: item.title, art: item.title, blurb: item.blurb, theme: familyTheme(item.family) }));
 
-  useEffect(() => {
-    const container = section.current;
-    const track = row.current;
-    if (!container || !track) return;
-
-    const canAnimate = window.matchMedia('(min-width: 900px) and (prefers-reduced-motion: no-preference)');
-    let frame = 0;
-    let travel = 0;
-    let overflow = 0;
-    let start = 0;
-
-    const elapsed = () => start - container.getBoundingClientRect().top;
-    const rowPosition = (distance: number) => Math.max(0, Math.min(1, distance / travel)) * overflow;
-
-    const update = () => {
-      frame = 0;
-      if (!travel) return;
-      track.scrollLeft = rowPosition(elapsed());
-    };
-    const onScroll = () => {
-      if (!frame && travel) frame = requestAnimationFrame(update);
-    };
-    const measure = () => {
-      container.toggleAttribute('data-scroll-episodes', canAnimate.matches);
-      overflow = track.scrollWidth - track.clientWidth;
-      // Start with the whole row in view and finish before it reaches the header.
-      start = window.innerHeight - container.offsetHeight;
-      const distance = start - Math.max(80, window.innerHeight * 0.18);
-      travel = canAnimate.matches && overflow > 1 && distance >= 120 ? distance : 0;
-      container.toggleAttribute('data-scroll-episodes', travel > 0);
-      if (travel) onScroll();
-      else track.scrollLeft = 0;
-    };
-    const keepFocusVisible = (event: FocusEvent) => {
-      if (!travel || !(event.target instanceof HTMLElement) || !event.target.matches(':focus-visible')) return;
-      const bounds = track.getBoundingClientRect();
-      const card = event.target.getBoundingClientRect();
-      const left = card.left - bounds.left + track.scrollLeft;
-      const right = left + card.width;
-      const distance = elapsed();
-      const scrollLeft = rowPosition(distance);
-      const target = Math.max(right - track.clientWidth + 8, Math.min(scrollLeft, left - 8));
-      if (target !== scrollLeft) window.scrollBy({ top: (target / overflow) * travel - distance, behavior: 'instant' });
-      onScroll();
-    };
-
-    const resize = new ResizeObserver(measure);
-    resize.observe(track);
-    canAnimate.addEventListener('change', measure);
-    window.addEventListener('resize', measure);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    track.addEventListener('focusin', keepFocusVisible);
-    measure();
-    return () => {
-      cancelAnimationFrame(frame);
-      resize.disconnect();
-      canAnimate.removeEventListener('change', measure);
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', onScroll);
-      track.removeEventListener('focusin', keepFocusVisible);
-      container.removeAttribute('data-scroll-episodes');
-    };
-  }, [episodes.length]);
+  useScrollLinkedRow(section, row, episodes.length);
 
   const play = (index: number) => {
     dispatch({ type: 'personal/open' });

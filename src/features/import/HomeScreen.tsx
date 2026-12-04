@@ -83,7 +83,7 @@ export function HomeScreen() {
               <span>{year}</span>
               <span className={styles.rated}>B</span>
               <span>Binge-worthy</span>
-              <span>11 episodes</span>
+              <span>12 episodes</span>
               <span className={styles.badge}>CC</span>
             </p>
             <p className={styles.lede}>
