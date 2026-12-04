@@ -412,7 +412,15 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
         : streakLen >= 2
           ? { value: fmt(streakLen), label: 'day streak' }
           : { value: fmt(stats.distinctTitles), label: plural(stats.distinctTitles, 'logged title', 'logged titles') };
-    const featured = top ? { title: top.title, days: top.days } : stats.entries === 1 || stats.activeDays === 1 ? { title: stats.firstDay.titles[0]!, days: 1 } : null;
+    // Binge watchers rarely log the same episode twice, so their top series stands in for a returning title.
+    const series = stats.series[0];
+    const featured = top
+      ? { title: top.title, days: top.days }
+      : series && series.episodes >= 2
+        ? { title: series.series, days: series.days }
+        : stats.entries === 1 || stats.activeDays === 1
+          ? { title: stats.firstDay.titles[0]!, days: 1 }
+          : null;
     const headline = `Save your ${year} poster.`;
     const facts = `${count(stats.activeDays, 'active day', 'active days')}, ${count(stats.entries, unit.one, unit.many)}, ${third.value} ${third.label}`;
     scenes.push({
