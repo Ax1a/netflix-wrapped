@@ -13,3 +13,6 @@ test-results/
 # Local env files
 .env*
 !.env.example
+
+# Planning notes stay on the local machine
+NETFLIX_YEARLY_WRAPPED_PLAN.md
