@@ -1,0 +1,296 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useId, useRef, useState } from 'react';
+import { copyFor } from '@/domain/story/buildScenes';
+import { SceneCanvas } from '@/components/SceneCanvas';
+import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
+import { renderPng } from '@/rendering/canvas';
+import { LAYOUT_VERSION, PRESETS, PRESET_ORDER } from '@/rendering/presets';
+import { storyTheme } from '@/rendering/storyThemes';
+import { THEMES, THEME_ORDER } from '@/rendering/tokens';
+import { FilePickButton } from '../import/FilePickButton';
+import { ImportFlow } from '../import/ImportFlow';
+import { playSample } from '../import/importer';
+import { dispatch, useScenes, useSession } from '../recap/session';
+import styles from './studio.module.css';
+
+interface Prepared {
+  key: string;
+  file: File;
+  url: string;
+}
+
+/**
+ * Export studio (plan §1 and §4): pick a chapter or the year poster, a size, a palette and title
+ * visibility; see the real composition; save or share a PNG. The image is prepared ahead of the tap
+ * so the share sheet opens within the user gesture, and any settings change invalidates it at once.
+ */
+export function StudioScreen() {
+  const hydrated = useSession((s) => s.hydrated);
+  const recap = useSession((s) => s.recap);
+  const year = useSession((s) => s.year);
+  const studio = useSession((s) => s.studio);
+  const scenes = useScenes();
+  const router = useRouter();
+  const ids = useId();
+
+  const scene = scenes.find((s) => s.id === studio.sceneId) ?? scenes.find((s) => s.id === 'poster') ?? scenes[0];
+  const themeId = studio.theme ?? (scene ? storyTheme(scene) : 'auditorium');
+  const theme = THEMES[themeId];
+  const preset = PRESETS[studio.preset];
+  const hideTitles = !studio.showTitles;
+  const key = scene && recap ? [recap.id, year, scene.id, studio.preset, themeId, hideTitles ? 'hidden' : 'titles', LAYOUT_VERSION].join('|') : '';
+
+  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const [status, setStatus] = useState<'idle' | 'preparing' | 'error'>('idle');
+  const [message, setMessage] = useState<string | null>(null);
+  const [canShare, setCanShare] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const preparedRef = useRef<Prepared | null>(null);
+
+  // Prepare the PNG for the current settings; release the previous one immediately.
+  useEffect(() => {
+    if (!scene || !key) return;
+    let live = true;
+    const old = preparedRef.current;
+    preparedRef.current = null;
+    if (old) URL.revokeObjectURL(old.url);
+    // Defer state updates out of the effect body.
+    queueMicrotask(() => {
+      if (!live) return;
+      setPrepared(null);
+      setStatus('preparing');
+      setMessage(null);
+    });
+    renderPng({ scene, preset: studio.preset, theme, hideTitles })
+      .then((blob) => {
+        if (!live) return;
+        const name = `after-credits-${scene.year}${scene.id === 'poster' ? '' : `-${scene.id}`}-${studio.preset}.png`;
+        const file = new File([blob], name, { type: 'image/png' });
+        const next = { key, file, url: URL.createObjectURL(blob) };
+        preparedRef.current = next;
+        setPrepared(next);
+        setStatus('idle');
+        setCanShare(typeof navigator !== 'undefined' && !!navigator.canShare?.({ files: [file] }));
+      })
+      .catch(() => live && setStatus('error'));
+    return () => {
+      live = false;
+    };
+  }, [key, scene, studio.preset, theme, hideTitles, attempt]);
+
+  // Release the last object URL when leaving the studio.
+  useEffect(
+    () => () => {
+      if (preparedRef.current) URL.revokeObjectURL(preparedRef.current.url);
+      preparedRef.current = null;
+    },
+    [],
+  );
+
+  if (!hydrated) {
+    return (
+      <>
+        <SiteHeader />
+        <main id="main" className={`page ${styles.empty}`}>
+          <p className="muted">Opening the studio…</p>
+        </main>
+      </>
+    );
+  }
+
+  if (!recap || !scene) {
+    return (
+      <>
+        <SiteHeader />
+        <main id="main" className={`page ${styles.empty}`}>
+          <p className="eyebrow">Poster studio</p>
+          <h1 className={styles.h1}>Nothing to print yet.</h1>
+          <p className="muted">Choose your history or play the sample, then come back to make a post.</p>
+          <div className={styles.row}>
+            <FilePickButton className="btn btn-primary">Choose my history</FilePickButton>
+            <button type="button" className="btn btn-ghost" onClick={() => void playSample()}>
+              Play a sample
+            </button>
+          </div>
+        </main>
+        <ImportFlow navigateOnReady />
+      </>
+    );
+  }
+
+  const copy = copyFor(scene, hideTitles);
+  const ready = prepared?.key === key ? prepared : null;
+
+  const share = async () => {
+    if (!ready) return;
+    try {
+      await navigator.share({ files: [ready.file] });
+      setMessage('Shared. Pick the app on your device to finish the post.');
+    } catch (e) {
+      // Cancelling the share sheet just returns to the studio.
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setMessage('Sharing did not work here. Use Save PNG instead.');
+    }
+  };
+
+  const copyCaption = async () => {
+    try {
+      await navigator.clipboard.writeText(copy.caption);
+      setMessage('Caption copied.');
+    } catch {
+      setMessage('Copy did not work. Select the caption text and copy it yourself.');
+    }
+  };
+
+  const back = () => {
+    if (studio.from === 'story') {
+      const i = scenes.findIndex((s) => s.id === scene.id);
+      dispatch({ type: 'player/open', index: i >= 0 ? i : 0 });
+    }
+    router.push('/recap');
+  };
+
+  return (
+    <>
+      <SiteHeader />
+      <main id="main" className={`page ${styles.studio}`}>
+        <div className={styles.head}>
+          <button type="button" className="link-button" onClick={back}>
+            ← {studio.from === 'story' ? 'Back to the story' : 'Back to your recap'}
+          </button>
+          <h1 className={styles.h1}>Make a post</h1>
+        </div>
+
+        <div className={styles.layout}>
+          <figure className={styles.stagePaper} data-preset={studio.preset}>
+            <div className={styles.previewWrap} style={{ aspectRatio: `${preset.width} / ${preset.height}` }}>
+              <SceneCanvas scene={scene} preset={studio.preset} theme={theme} hideTitles={hideTitles} className={styles.preview} />
+            </div>
+            <figcaption className={styles.figcaption}>
+              <span className={styles.dims}>
+                {preset.label} · {preset.ratio} · {preset.width} × {preset.height} px
+              </span>
+              <span>{copy.description}</span>
+            </figcaption>
+          </figure>
+
+          <div className={styles.controls}>
+            <div className={styles.field}>
+              <label htmlFor={`${ids}-chapter`} className={styles.label}>
+                Chapter
+              </label>
+              <select
+                id={`${ids}-chapter`}
+                className={styles.select}
+                value={scene.id}
+                onChange={(e) => {
+                  const next = scenes.find((s) => s.id === e.target.value);
+                  dispatch({ type: 'studio/set', patch: { sceneId: e.target.value, theme: studio.theme ?? (next ? storyTheme(next) : null) } });
+                }}
+              >
+                {scenes.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.id === 'poster' ? `Year poster` : s.chapter}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <fieldset className={styles.field}>
+              <legend className={styles.label}>Size</legend>
+              <div className={styles.sizes}>
+                {PRESET_ORDER.map((id) => {
+                  const p = PRESETS[id];
+                  return (
+                    <label key={id} className={styles.sizeOption}>
+                      <input type="radio" name={`${ids}-size`} checked={studio.preset === id} onChange={() => dispatch({ type: 'studio/set', patch: { preset: id } })} />
+                      <span className={styles.sizeShape} data-shape={id} aria-hidden="true" />
+                      <span>
+                        <strong>{p.label}</strong>
+                        <small>
+                          {p.ratio} · {p.width}×{p.height}
+                        </small>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <fieldset className={styles.field}>
+              <legend className={styles.label}>Palette</legend>
+              <div className={styles.swatches}>
+                {THEME_ORDER.map((id) => {
+                  const t = THEMES[id];
+                  return (
+                    <label key={id} className={styles.swatch} title={t.label}>
+                      <input type="radio" name={`${ids}-theme`} checked={themeId === id} onChange={() => dispatch({ type: 'studio/set', patch: { theme: id } })} />
+                      <span className={styles.swatchChip} style={{ background: t.bg, color: t.ink, borderColor: t.lead }} aria-hidden="true">
+                        Aa
+                      </span>
+                      <span className={styles.swatchName}>{t.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <label className={styles.toggle}>
+              <input type="checkbox" checked={studio.showTitles} onChange={(e) => dispatch({ type: 'studio/set', patch: { showTitles: e.target.checked } })} />
+              <span>
+                <strong>Show title names</strong>
+                <small>Turn off to replace titles, title art and captions with totals and generic artwork.</small>
+              </span>
+            </label>
+
+            <div className={styles.actions}>
+              {ready ? (
+                <a className="btn btn-primary" href={ready.url} download={ready.file.name}>
+                  Save PNG
+                </a>
+              ) : (
+                <button type="button" className="btn btn-primary" disabled aria-disabled="true">
+                  {status === 'error' ? 'Could not prepare' : 'Preparing…'}
+                </button>
+              )}
+              {canShare && (
+                <button type="button" className="btn btn-light" onClick={() => void share()} disabled={!ready}>
+                  Share image
+                </button>
+              )}
+              {status === 'error' && (
+                <button type="button" className="btn btn-ghost" onClick={() => setAttempt((n) => n + 1)}>
+                  Try again
+                </button>
+              )}
+            </div>
+            <p className={styles.small}>
+              {ready ? `${ready.file.name} · ` : ''}Saving or sharing happens on your device. Pick the social app from your share sheet, or upload the saved file there.
+            </p>
+
+            <div className={styles.field}>
+              <label htmlFor={`${ids}-caption`} className={styles.label}>
+                Caption (optional)
+              </label>
+              <textarea id={`${ids}-caption`} className={styles.caption} readOnly value={copy.caption} rows={3} />
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => void copyCaption()}>
+                Copy caption
+              </button>
+            </div>
+            {message && (
+              <p className="notice" role="status">
+                {message}
+              </p>
+            )}
+            <p className={styles.small}>
+              Want a different year? <Link href="/recap">Back to your recap</Link>.
+            </p>
+          </div>
+        </div>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

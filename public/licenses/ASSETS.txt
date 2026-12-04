@@ -1,0 +1,18 @@
+After Credits — asset manifest
+================================
+
+After Credits is an independent recap for Netflix viewing history. It is not
+affiliated with, sponsored by or endorsed by Netflix. It uses no Netflix logos,
+artwork, posters or sounds.
+
+Asset                      Author / source                 License / permission for exported use
+-------------------------  ------------------------------  -------------------------------------------------
+Wordmark and ticket icon   After Credits (original)        Project-owned; may appear on exported posters
+Procedural title covers    After Credits (code, original)  Project-owned; generated on the viewer's device
+Ticket, punch and light    After Credits (code, original)  Project-owned; generated on the viewer's device
+Soundtrack loop            After Credits (Web Audio synth) Project-owned; synthesized on-device, never in PNGs
+Sample history             After Credits (invented)        Project-owned; every title is invented
+Barlow Condensed           Jeremy Tribby                   SIL Open Font License 1.1 (Barlow-Condensed-OFL.txt)
+Bricolage Grotesque        Mathieu Triay                   SIL Open Font License 1.1 (Bricolage-Grotesque-OFL.txt)
+
+Fonts are self-hosted from the same origin via Fontsource packages.
