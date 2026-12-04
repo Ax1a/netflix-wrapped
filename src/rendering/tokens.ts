@@ -1,8 +1,9 @@
 /**
  * Wrapflix design tokens, shared by CSS (mirrored in globals.css) and the canvas renderer.
  *
- * "Season Mode": your year as a TV season. A streaming-black base with a signature red, and four
- * broadcast moods for the episode cards: red carpet, late night, newsprint listings and matinee.
+ * "Season Mode": your year as a TV season. A streaming-black base with a signature red, and five
+ * broadcast moods for the episode cards: red carpet, late night, newsprint listings, matinee and
+ * signature (the streaming service's own black, red and off-white, with red light at the edges).
  */
 
 export const COLORS = {
@@ -40,7 +41,7 @@ export function cssFont(family: FontFamily, weight: number, size: number): strin
   return `${family === 'italic' ? 'italic ' : ''}${w} ${Math.round(size)}px ${STACKS[family]}`;
 }
 
-export type ThemeId = 'primetime' | 'redcarpet' | 'latenight' | 'listings' | 'matinee';
+export type ThemeId = 'primetime' | 'signature' | 'redcarpet' | 'latenight' | 'listings' | 'matinee';
 
 /**
  * Text keeps 4.5:1 or better against `bg` (big numerals and marks at least 3:1); tile colours are
@@ -67,6 +68,8 @@ export interface Theme {
   grain: number;
   vignette: number;
   cover: string;
+  /** Coloured light bleeding in from two corners, like a title screen. */
+  glow?: string;
 }
 
 export const THEMES: Record<ThemeId, Theme> = {
@@ -88,6 +91,26 @@ export const THEMES: Record<ThemeId, Theme> = {
     grain: 0.07,
     vignette: 0.55,
     cover: '#141414',
+  },
+  signature: {
+    id: 'signature',
+    label: 'Signature red',
+    dark: true,
+    bg: '#000000',
+    ink: '#F5F5F1',
+    inkSoft: '#B3B3B3',
+    lead: COLORS.red,
+    accent: '#B20710',
+    bar: '#564D4D',
+    faint: '#221F1F',
+    cut: COLORS.red,
+    tile: '#221F1F',
+    tileInk: '#F5F5F1',
+    tileSoft: '#B3B3B3',
+    grain: 0.05,
+    vignette: 0.35,
+    cover: '#221F1F',
+    glow: '#B20710',
   },
   redcarpet: {
     id: 'redcarpet',
@@ -167,4 +190,4 @@ export const THEMES: Record<ThemeId, Theme> = {
   },
 };
 
-export const THEME_ORDER: ThemeId[] = ['primetime', 'redcarpet', 'latenight', 'listings', 'matinee'];
+export const THEME_ORDER: ThemeId[] = ['primetime', 'signature', 'redcarpet', 'latenight', 'listings', 'matinee'];

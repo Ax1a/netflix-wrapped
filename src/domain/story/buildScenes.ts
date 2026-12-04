@@ -22,6 +22,7 @@ export type SceneFamily =
   | 'series'
   | 'ranking'
   | 'playback'
+  | 'top'
   | 'poster';
 
 export interface SceneCopy {
@@ -63,6 +64,7 @@ export type SceneModel =
   | (Base & { family: 'series'; series: string; episodes: number; days: number })
   | (Base & { family: 'ranking'; rows: { rank: number; title: string; days: number }[]; tiedBeyond: number; returning: number })
   | (Base & { family: 'playback'; seconds: number; bands: BandStat[]; leaders: string[] })
+  | (Base & { family: 'top'; rows: TopRow[]; tiedBeyond: number })
   | (Base & {
       family: 'poster';
       activeDays: number;
@@ -75,6 +77,21 @@ export type SceneModel =
       monthLeaders: number[];
       weekdayLeaders: number[];
     });
+
+/** One row of the top five: a series (episodes grouped) or a single title. */
+export interface TopRow {
+  rank: number;
+  title: string;
+  kind: 'series' | 'title';
+  entries: number;
+  episodes: number;
+  days: number;
+}
+
+/** The small line under a top-five title: episodes for a series, days for anything else. */
+export function topRowDetail(row: TopRow): string {
+  return row.kind === 'series' ? count(row.episodes, 'episode', 'episodes') : `Logged on ${count(row.days, 'day', 'days')}`;
+}
 
 export type SceneOf<F extends SceneFamily> = Extract<SceneModel, { family: F }>;
 
@@ -397,6 +414,40 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
         description: `${headline} Session starts by local time: ${pb.bands.map((b) => `${b.label} (${b.range}) ${b.starts}`).join(', ')}. Overlapping sessions can add up, and recorded playback does not show attention or completion.`,
       },
       hidden: null,
+    });
+  }
+
+  // Top of the charts: the most-watched shows and movies, episodes grouped under their series
+  if (stats.topShows.length >= 3) {
+    const ranked = stats.topShows.map((x) => ({ item: x, rank: x.rank }));
+    const { shown, tiedBeyond } = cutRanked(ranked, 5);
+    const rows: TopRow[] = shown.map(({ item, rank }) => ({ rank, title: item.title, kind: item.kind, entries: item.entries, episodes: item.episodes, days: item.days }));
+    const lead = rows[0]!;
+    const headline = `${lead.title} topped your ${yp}.`;
+    const list = rows.map((r) => `${r.rank}. ${r.title}, ${count(r.entries, unit.one, unit.many)}`).join('; ');
+    const tieNote = tiedBeyond > 0 ? ` ${count(tiedBeyond, 'more title', 'more titles')} tied at the last rank.` : '';
+    scenes.push({
+      ...base,
+      id: 'top',
+      family: 'top',
+      chapter: 'Top of the charts',
+      sfx: '[crowd cheers]',
+      rows,
+      tiedBeyond,
+      copy: {
+        kicker: `Your top ${rows.length}`,
+        headline,
+        sub: 'Most-watched shows and movies',
+        caption: `My top ${rows.length} of ${yp}: ${rows.map((r) => r.title).join(', ')}. Made with Wrapflix.`,
+        description: `Your most-watched shows and movies, ranked by ${unit.many}, with episodes counted under their series: ${list}.${tieNote}`,
+      },
+      hidden: {
+        kicker: `Your top ${rows.length}`,
+        headline: `Your top ${rows.length} of ${yp}.`,
+        sub: 'Most-watched shows and movies · names hidden',
+        caption: `My top ${rows.length} of ${yp}, wrapped. Made with Wrapflix.`,
+        description: `Your top ${rows.length} shows and movies had ${joinList(rows.map((r) => count(r.entries, unit.one, unit.many)))}. Title names are hidden.`,
+      },
     });
   }
 

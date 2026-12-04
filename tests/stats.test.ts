@@ -100,6 +100,37 @@ describe('calendar rules', () => {
     if (poster.family === 'poster') expect(poster.featured).toEqual({ title: 'Solo Film', days: 1 });
   });
 
+  it('ranks the most-watched shows and movies, with episodes grouped under their series', () => {
+    const rows = [
+      ...['Dawn', 'Dusk', 'Noon'].map((ep, i) => `North: Season 1: ${ep},2026-03-0${i + 1}`),
+      'North: Season 2: Thaw,2026-03-04',
+      'Night Bus,2026-03-05',
+      'Night Bus,2026-03-06',
+      'Harbor,2026-03-07',
+      'Anchor,2026-03-07',
+    ];
+    const { records } = importText(`Title,Date\n${rows.join('\n')}\n`);
+    const s = computeYearStats(records, 2026, 'quick')!;
+    expect(s.topShows.map((x) => [x.title, x.kind, x.entries, x.rank])).toEqual([
+      ['North', 'series', 4, 1],
+      ['Night Bus', 'title', 2, 2],
+      ['Anchor', 'title', 1, 3],
+      ['Harbor', 'title', 1, 3],
+    ]);
+    expect(s.topShows[0]).toMatchObject({ episodes: 4, days: 4 });
+
+    const scenes = buildScenes(s, { currentYear: 2027 });
+    expect(scenes.map((x) => x.id).slice(-2)).toEqual(['top', 'poster']);
+    const top = scenes.at(-2)!;
+    if (top.family === 'top') {
+      expect(top.chapter).toBe('Top of the charts');
+      expect(top.rows.map((r) => r.title)).toEqual(['North', 'Night Bus', 'Anchor', 'Harbor']);
+      for (const text of Object.values(top.hidden!)) {
+        for (const r of top.rows) expect(text).not.toContain(r.title);
+      }
+    }
+  });
+
   it('features the top series when no single title came back', () => {
     const rows = ['Dawn', 'Dusk', 'Noon'].map((ep, i) => `Black Clover: Black Clover III: ${ep},2026-03-0${i + 1}`);
     const { records } = importText(`Title,Date\n${rows.join('\n')}\nNight Bus,2026-03-04\n`);

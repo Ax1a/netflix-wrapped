@@ -1,6 +1,6 @@
-import { MONTHS, MONTHS_SHORT, WEEKDAYS, civilParts, formatRange } from '@/domain/history/dates';
+import { MONTHS, MONTHS_SHORT, WEEKDAYS, civilParts, dayNumber, formatRange, weekdayIndex } from '@/domain/history/dates';
 import { BANDS } from '@/domain/stats/computeYearStats';
-import { copyFor, type SceneModel, type SceneOf } from '@/domain/story/buildScenes';
+import { copyFor, topRowDetail, type SceneModel, type SceneOf } from '@/domain/story/buildScenes';
 import { count, fmt, playbackHero, plural } from '@/domain/story/format';
 import type { DrawOp, Drawing, OpBase } from './drawing';
 import { withAlpha } from './painter';
@@ -131,7 +131,7 @@ class Builder {
   }
 
   build(): Drawing {
-    return { width: this.P.width, height: this.P.height, background: this.th.bg, texture: { grain: this.th.grain, vignette: this.th.vignette }, ops: this.ops };
+    return { width: this.P.width, height: this.P.height, background: this.th.bg, texture: { grain: this.th.grain, vignette: this.th.vignette, glow: this.th.glow }, ops: this.ops };
   }
 }
 
@@ -183,6 +183,11 @@ function frame(b: Builder, s: SceneModel) {
   b.text(`EPISODE ${s.episode} OF ${n}`, box.x, labTop + 36 * CAP.mono, mono, th.inkSoft);
   b.text(`SEASON ${s.year}${s.partial ? ' · ON AIR' : ''}`, box.x + box.w, labTop + 36 * CAP.mono, mono, th.inkSoft, 'right');
 
+  if (s.family === 'poster' || s.family === 'top') {
+    b.bottom = trackY - b.S(56);
+    return;
+  }
+
   // Closed caption: the episode's sound effect, where subtitles sit.
   const capSize = Math.max(36, b.S(40));
   const capFont = cssFont('text', 700, capSize);
@@ -201,7 +206,10 @@ function frame(b: Builder, s: SceneModel) {
 // ───────────────────────────── shared pieces ─────────────────────────────
 
 function cover(b: Builder, x: number, y: number, w: number, h: number, title: string | null, extra: OpBase = {}, radius?: number) {
-  b.push({ op: 'cover', x, y, w, h, title: b.hide ? null : title, fill: b.th.cover, radius: radius ?? Math.max(8, Math.min(22, w / 12)), ...extra });
+  const r = radius ?? Math.max(8, Math.min(22, w / 12));
+  b.push({ op: 'cover', x, y, w, h, title: b.hide ? null : title, fill: b.th.cover, radius: r, ...extra });
+  // A hairline edge, so a plain cover (no artwork, or titles hidden) still reads as a cover on a dark card.
+  b.push({ op: 'rect', x: x + 1, y: y + 1, w: w - 2, h: h - 2, radius: r, stroke: b.dim, lineWidth: 2, ...extra });
 }
 
 /** A rotated cut-paper rectangle. */
@@ -250,7 +258,7 @@ function opener(b: Builder, s: SceneOf<'opener'>) {
   const subSize = Math.max(36, b.S(38));
   const curveFull = b.S(40) + b.S(130) + b.S(16) + 36 * CAP.brand;
   const fixed = (curve: boolean) =>
-    lineH('text', 36) + b.S(34) + seasonSize * CAP.italic + b.S(14) + b.S(56) + lineH('italic', starSize) + b.S(20) + headH + b.S(18) + lineH('text', subSize) + (curve ? curveFull : 0);
+    seasonSize * CAP.italic + b.S(14) + b.S(56) + lineH('italic', starSize) + b.S(20) + headH + b.S(18) + lineH('text', subSize) + (curve ? curveFull : 0);
   const yearText = String(s.year);
   const widthFit = fitOneLine(b.m, yearText, 'brand', 400, id === 'story' ? 640 : 520, box.w).size;
   let showCurve = s.months.some((v) => v > 0);
@@ -261,8 +269,7 @@ function opener(b: Builder, s: SceneOf<'opener'>) {
   }
   size = Math.max(TEXT_FLOOR * 2, size);
 
-  let y = b.top;
-  y = b.line(c.kicker.toUpperCase(), box.x, y, 'text', 800, 36, box.w, th.inkSoft, 'left', { alpha: inA }) + b.S(34);
+  let y = b.top + b.S(24);
 
   // "Season" on a strip of red tape, slapped over the top of the year.
   const seasonTop = y;
@@ -284,12 +291,12 @@ function opener(b: Builder, s: SceneOf<'opener'>) {
   y = starBase + starSize * DESC.italic + b.S(20);
   head.lines.forEach((l, i) => b.text(l, box.x, y + i * head.lineHeight + head.size * CAP.text, head.font, th.ink, 'left', { alpha: textIn }));
   y += headH + b.S(18);
-  b.line(c.sub, box.x, y, 'text', 600, subSize, box.w, th.inkSoft, 'left', { alpha: textIn });
+  y = b.line(c.sub, box.x, y, 'text', 600, subSize, box.w, th.inkSoft, 'left', { alpha: textIn });
 
   if (!showCurve) return;
-  // The year as a replay curve, month by month, up to the last recorded month.
-  const ch = b.S(130);
+  // The year as a replay curve, month by month, up to the last recorded month. It grows into any spare height.
   const base = b.bottom - 36 * CAP.brand - b.S(16);
+  const ch = Math.max(b.S(130), Math.min(b.S(340), base - y - b.S(80)));
   const colW = box.w / 12;
   const lastMonth = s.partial ? civilParts(s.lastDate).m - 1 : 11;
   const max = Math.max(1, ...s.months);
@@ -740,136 +747,243 @@ function playback(b: Builder, s: SceneOf<'playback'>) {
   if (c.sub) b.line(c.sub, box.x, b.bottom - lineH('text', subSize), 'text', 600, subSize, box.w, th.inkSoft, 'left', { alpha: grow });
 }
 
-/** Content descriptors for the poster's rating box. */
-function descriptors(s: SceneOf<'poster'>): string[] {
-  const out: string[] = [s.third.label === 'day streak' ? `${s.third.value}-day streak` : `${s.third.value} ${s.third.label}`];
-  if (s.monthLeaders.length) out.push(`${MONTHS[s.monthLeaders[0]!]} peak`);
-  if (s.weekdayLeaders.length) out.push(`${WEEKDAYS[s.weekdayLeaders[0]!]} habit`);
-  return out.slice(0, 3);
-}
-
-/** A "Rated B for binge" box filling the given rectangle. */
-function ratingBox(b: Builder, s: SceneOf<'poster'>, x: number, y: number, w: number, h: number, extra: OpBase) {
+/** E12 Top of the charts: the five most-watched shows and movies, big outlined ranks beside the key art. */
+function top(b: Builder, s: SceneOf<'top'>) {
+  const c = copyFor(s, b.hide);
+  const { box, id } = b.P;
   const th = b.th;
-  const pad = b.S(24);
-  b.push({ op: 'rect', x, y, w, h, radius: 6, stroke: th.ink, lineWidth: Math.max(4, b.S(5)), ...extra });
-  const labelFont = cssFont('text', 800, 36);
-  const letter = Math.max(TEXT_FLOOR, Math.min(h - pad * 2 - lineH('text', 36) - b.S(10), b.S(150)) / CAP.brand);
-  const lf = cssFont('brand', 400, letter);
-  const lw = Math.max(b.m('RATED', labelFont), b.m('B', lf));
-  const colX = x + pad;
-  b.text('RATED', colX, y + pad + 36 * CAP.text, labelFont, th.ink, 'left', extra);
-  // Centre the letter in the space under RATED.
-  const under = y + pad + lineH('text', 36) + b.S(10);
-  b.text('B', colX + lw / 2, under + (y + h - pad - under + letter * CAP.brand) / 2, lf, th.lead, 'center', extra);
-  const rx = colX + lw + pad;
-  b.push({ op: 'rect', x: rx, y: y + pad, w: Math.max(2, b.S(3)), h: h - pad * 2, fill: th.ink, ...extra });
-  const tx = rx + pad;
-  const tw = x + w - pad - tx;
-  let ty = b.line('BINGE-WORTHY', tx, y + pad, 'brand', 400, Math.max(TEXT_FLOOR, b.S(52)), tw, th.ink, 'left', extra) + b.S(14);
-  for (const d of descriptors(s)) {
-    if (ty + lineH('text', 36) > y + h - pad / 2) break;
-    ty = b.line(d, tx, ty, 'text', 600, 36, tw, th.inkSoft, 'left', extra) + b.S(6);
-  }
+  const textIn = stage(b.t, 0, 0.35);
+  const sq = id === 'square';
+
+  // "Your top 5", the count in lights.
+  let y = b.top;
+  const headSize = b.S(sq ? 92 : 116);
+  const headFont = cssFont('italic', 700, headSize);
+  const headBase = y + headSize * CAP.italic;
+  b.text('Your top', box.x, headBase, headFont, th.ink, 'left', { alpha: textIn });
+  b.text(String(s.rows.length), box.x + b.m('Your top', headFont) + b.S(22), headBase, cssFont('brand', 400, headSize * 1.3), th.lead, 'left', { alpha: textIn });
+  y = headBase + headSize * DESC.italic + b.S(10);
+  const sub = s.tiedBeyond > 0 ? `${c.sub} · ${count(s.tiedBeyond, 'more tied', 'more tied')}` : c.sub;
+  y = b.line(sub, box.x, y, 'text', 600, Math.max(36, b.S(40)), box.w, th.inkSoft, 'left', { alpha: textIn }) + b.S(sq ? 26 : 44);
+
+  const n = s.rows.length;
+  const gap = b.S(sq ? 12 : 22);
+  const rowH = Math.max(TEXT_FLOOR * 2.2, Math.min(b.S(250), (b.bottom - y - gap * (n - 1)) / n));
+  const rankSize = Math.round((rowH * 0.98) / CAP.brand);
+  const rankFont = cssFont('brand', 400, rankSize);
+  const rankW = Math.max(...s.rows.map((r) => b.m(String(r.rank), rankFont)));
+  const coverW = Math.round((rowH * 2) / 3);
+  // The cover tucks over the numeral's right edge, the way a chart row stacks them.
+  const coverX = box.x + rankW - Math.round(rankW * 0.16);
+  const tx = coverX + coverW + b.S(28);
+  const tw = box.x + box.w - tx;
+  const outline = Math.max(3, Math.round(rankSize * 0.022));
+  const titleMax = Math.max(TEXT_FLOOR, Math.min(b.S(58), rowH * 0.3));
+  const detailSize = Math.max(TEXT_FLOOR, Math.min(b.S(40), rowH * 0.2));
+
+  s.rows.forEach((r, i) => {
+    const ry = y + i * (rowH + gap);
+    const a = stage(b.t, 0.15 + i * 0.1, 0.55 + i * 0.1);
+    const extra = { alpha: a, dx: (1 - a) * 60 };
+    b.text(String(r.rank), box.x + rankW, ry + rowH, rankFont, undefined, 'right', { ...extra, stroke: r.rank === 1 ? th.lead : th.inkSoft, lineWidth: outline });
+    cover(b, coverX, ry, coverW, rowH, r.title, extra, b.S(10));
+
+    const name = b.hide ? (r.kind === 'series' ? 'A series' : 'A title') : r.title;
+    const f = fitText(b.m, name, { family: 'serif', weight: 700, maxSize: titleMax, minSize: TEXT_FLOOR, maxWidth: tw, maxLines: rowH > b.S(150) ? 2 : 1, lineHeight: 1.04 });
+    const fh = (f.lines.length - 1) * f.lineHeight + f.size * (CAP.serif + DESC.serif);
+    const blockH = fh + b.S(10) + lineH('text', detailSize);
+    const top0 = ry + Math.max(0, (rowH - blockH) / 2);
+    f.lines.forEach((l, li) => b.text(l, tx, top0 + li * f.lineHeight + f.size * CAP.serif, f.font, b.hide ? th.inkSoft : th.ink, 'left', extra));
+    b.line(topRowDetail(r), tx, top0 + fh + b.S(10), 'text', 700, detailSize, tw, r.rank === 1 ? th.lead : th.inkSoft, 'left', extra);
+  });
 }
 
-/** E11 Season finale: the key-art poster, with a rating box and a billing block. */
+/** What the finale's first tile shows: the streak, the playback hours or the title count. */
+function thirdTile(s: SceneOf<'poster'>): { label: string; value: string } {
+  if (s.third.label === 'day streak') return { label: 'Streak', value: `${s.third.value} days` };
+  if (s.third.label.endsWith('of playback')) return { label: 'Playback', value: `${s.third.value} ${s.third.label.replace(' of playback', '')}` };
+  return { label: 'Titles', value: s.third.value };
+}
+
+/** Day numbers and week columns for a year's dotted grid (weeks start on Monday). */
+function yearGrid(year: number) {
+  const jan1 = `${year}-01-01`;
+  const first = dayNumber(jan1);
+  const lead = weekdayIndex(jan1);
+  const days = dayNumber(`${year}-12-31`) - first + 1;
+  return { first, lead, days, cols: Math.ceil((days + lead) / 7) };
+}
+
+/** The year as a dotted grid, one column per week and one dot per day, lit on active days. */
+function yearDots(b: Builder, s: SceneOf<'poster'>, top: number, alpha: number): number {
+  const { box } = b;
+  const th = b.th;
+  const { first, lead, days, cols } = yearGrid(s.year);
+  const cell = box.w / cols;
+  const dot = Math.max(5, cell * 0.74);
+  const active = new Set(s.activeDates.map((d) => dayNumber(d) - first));
+  for (let i = 0; i < days; i++) {
+    const slot = i + lead;
+    const x = box.x + Math.floor(slot / 7) * cell + (cell - dot) / 2;
+    const y = top + (slot % 7) * cell + (cell - dot) / 2;
+    const on = active.has(i);
+    b.push({ op: 'rect', x, y, w: dot, h: dot, radius: dot * 0.28, fill: on ? th.lead : b.dim, alpha: on ? alpha : alpha * 0.9 });
+  }
+  return top + cell * 7;
+}
+
+/**
+ * E13 Season finale: a shareable year card. The year's entries in lights, four stat tiles, the
+ * featured title with its key art and the year as a dotted grid. Nothing else.
+ */
 function poster(b: Builder, s: SceneOf<'poster'>) {
-  const { box, id, width } = b.P;
+  const { box, id } = b.P;
   const th = b.th;
-  const cx = width / 2;
+  const sq = id === 'square';
   const featured = b.hide ? null : s.featured;
-  const artIn = stage(b.t, 0, 0.5);
-  const titleIn = pop(stage(b.t, 0.25, 0.75));
-  const restIn = stage(b.t, 0.45, 1);
+  const headIn = stage(b.t, 0, 0.35);
+  const numIn = stage(b.t, 0.1, 0.5);
+  const tilesIn = stage(b.t, 0.3, 0.85);
+  const restIn = stage(b.t, 0.5, 1);
 
-  const peak = s.monthLeaders.length ? `PEAK SEASON ${MONTHS[s.monthLeaders[0]!]!.toUpperCase()}` : '';
-  const goTo = s.weekdayLeaders.length ? `GO-TO DAY ${WEEKDAYS[s.weekdayLeaders[0]!]!.toUpperCase()}` : '';
-  const billing = [
-    'WRAPFLIX PRESENTS',
-    'A YOU PRODUCTION',
-    `${fmt(s.activeDays)} ACTIVE DAYS`,
-    `${fmt(s.entries)} ${s.unit.many.toUpperCase()}`,
-    `${fmt(s.distinctTitles)} ${plural(s.distinctTitles, 'TITLE', 'TITLES')}`,
-    peak,
-    goTo,
-    `${s.third.value} ${s.third.label.toUpperCase()}`,
-    featured ? `FEATURING ${featured.title.toUpperCase()}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const bill = fitText(b.m, billing, { family: 'brand', weight: 400, maxSize: Math.max(TEXT_FLOOR, b.S(42)), minSize: TEXT_FLOOR, maxWidth: box.w, maxLines: 3, lineHeight: 1.04 });
-  const billH = (bill.lines.length - 1) * bill.lineHeight + bill.size * (CAP.brand + DESC.brand);
-  const billTop = b.bottom - billH;
-  bill.lines.forEach((l, i) => b.text(l, cx, billTop + i * bill.lineHeight + bill.size * CAP.brand, bill.font, th.inkSoft, 'center', { alpha: restIn }));
-  const tagline = `${count(s.activeDays, 'day', 'days')}. ${count(s.entries, s.unit.one, s.unit.many)}. One very loyal couch.`;
-  const year = String(s.year);
+  const tiles = [
+    thirdTile(s),
+    { label: 'Peak month', value: s.monthLeaders.length ? `${MONTHS[s.monthLeaders[0]!]}${s.monthLeaders.length > 1 ? ' +' : ''}` : '—' },
+    { label: 'Go-to day', value: s.weekdayLeaders.length ? `${WEEKDAYS[s.weekdayLeaders[0]!]}${s.weekdayLeaders.length > 1 ? ' +' : ''}` : '—' },
+    { label: 'Active days', value: fmt(s.activeDays) },
+  ];
 
-  if (id === 'square') {
-    const areaBottom = billTop - b.S(34);
-    const art = Math.min(areaBottom - b.top, box.w * 0.44);
-    cut(b, box.x + b.S(18), b.top + b.S(14), art, art, 0.05 * titleIn, th.cut, { alpha: clamp01(titleIn * 1.3) });
-    cover(b, box.x, b.top, art, art, featured?.title ?? null, { alpha: artIn });
-    const rx = box.x + art + b.S(44);
-    const rw = box.x + box.w - rx;
-    let y = b.top;
-    const myFont = cssFont('italic', 700, b.S(110));
-    const myW = b.m('My', myFont);
-    const yf = fitOneLine(b.m, year, 'brand', 400, b.S(260), rw - myW - b.S(16));
-    const base = y + yf.size * CAP.brand;
-    b.text('My', rx, base, myFont, th.ink, 'left', { alpha: titleIn });
-    b.text(year, rx + myW + b.S(16), base, yf.font, th.lead, 'left', { alpha: titleIn });
-    y = base + b.S(22);
-    y = b.block(tagline, rx, y, { family: 'italic', weight: 500, maxSize: Math.max(36, b.S(44)), maxWidth: rw, maxLines: 3, fill: th.inkSoft, extra: { alpha: restIn } }) + b.S(26);
-    ratingBox(b, s, rx, y, rw, Math.max(b.S(180), Math.min(b.S(340), areaBottom - y)), { alpha: restIn });
-    return;
+  // Measure the fixed parts first; the big number takes what is left, and optional rows drop out when space is short.
+  const headSize = b.S(sq ? 60 : 72);
+  const lineSize = Math.max(TEXT_FLOOR, b.S(sq ? 46 : 56));
+  const tileGap = b.S(18);
+  const tileH = b.S(sq ? 160 : 190);
+  const tilesBlock = tileH * 2 + tileGap;
+  const featH = b.S(210);
+  const dotsH = (box.w / yearGrid(s.year).cols) * 7;
+  const base = lineH('italic', headSize) + b.S(8) + b.S(22) + lineH('text', lineSize) + b.S(40) + tilesBlock;
+  const avail = b.bottom - b.top;
+  const minNum = b.S(sq ? 150 : 200) * CAP.brand;
+  const showFeat = !!featured && !sq && avail - base - minNum - featH - b.S(28) > 0;
+  const afterFeat = base + (showFeat ? featH + b.S(28) : 0);
+  const showDots = avail - afterFeat - minNum - dotsH - b.S(40) > 0;
+  const rest = afterFeat + (showDots ? dotsH + b.S(40) : 0);
+  const value = fmt(s.entries);
+  const nf = fitOneLine(b.m, value, 'brand', 400, Math.max(TEXT_FLOOR * 2, Math.min(b.S(sq ? 300 : 420), (avail - rest) / CAP.brand)), box.w, TEXT_FLOOR);
+
+  let y = b.top;
+  y = b.line(`My ${s.year}${s.partial ? ' so far' : ''}, wrapped`, box.x, y, 'italic', 700, headSize, box.w, th.ink, 'left', { alpha: headIn }) + b.S(8);
+  const numBase = y + nf.size * CAP.brand;
+  b.text(value, box.x - b.S(4), numBase, nf.font, th.lead, 'left', { alpha: numIn, dy: (1 - numIn) * 40 });
+  y = numBase + b.S(22);
+  const line = `${plural(s.entries, s.unit.one, s.unit.many)} across ${count(s.distinctTitles, 'title', 'titles')}.`;
+  y = b.line(line, box.x, y, 'text', 800, lineSize, box.w, th.ink, 'left', { alpha: numIn }) + b.S(40);
+
+  // Four tiles, two filled in the lead colour and two outlined, like a bento box.
+  const tileW = (box.w - tileGap) / 2;
+  const pad = b.S(sq ? 24 : 30);
+  const labelFont = cssFont('mono', 700, 36);
+  tiles.forEach((tile, i) => {
+    const tx = box.x + (i % 2) * (tileW + tileGap);
+    const ty = y + Math.floor(i / 2) * (tileH + tileGap);
+    const a = stage(tilesIn, i * 0.12, 0.6 + i * 0.12);
+    const extra = { alpha: a, dy: (1 - a) * 24 };
+    const filled = i === 0 || i === 3;
+    const ink = filled ? onColor(th.lead) : th.ink;
+    if (filled) b.push({ op: 'rect', x: tx, y: ty, w: tileW, h: tileH, radius: b.S(28), fill: th.lead, ...extra });
+    else b.push({ op: 'rect', x: tx + 2, y: ty + 2, w: tileW - 4, h: tileH - 4, radius: b.S(28), stroke: th.lead, lineWidth: 4, ...extra });
+    b.text(tile.label.toUpperCase(), tx + pad, ty + pad + 36 * CAP.mono, labelFont, filled ? ink : th.inkSoft, 'left', { ...extra, alpha: a * (filled ? 0.85 : 1) });
+    const vf = fitOneLine(b.m, tile.value, 'text', 800, Math.max(TEXT_FLOOR, b.S(sq ? 60 : 72)), tileW - pad * 2, TEXT_FLOOR);
+    b.text(tile.value, tx + pad, ty + tileH - pad - vf.size * DESC.text * 0.6, vf.font, ink, 'left', extra);
+  });
+  y += tilesBlock;
+
+  if (showFeat && featured) {
+    y += b.S(28);
+    const fpad = b.S(22);
+    b.push({ op: 'rect', x: box.x, y, w: box.w, h: featH, radius: b.S(28), fill: th.tile, alpha: restIn });
+    const ch = featH - fpad * 2;
+    const cw = Math.round((ch * 2) / 3);
+    cover(b, box.x + fpad, y + fpad, cw, ch, featured.title, { alpha: restIn }, b.S(10));
+    const fx = box.x + fpad + cw + b.S(28);
+    const fw = box.x + box.w - fpad - fx;
+    const tf = fitText(b.m, featured.title, { family: 'serif', weight: 700, maxSize: b.S(54), minSize: TEXT_FLOOR, maxWidth: fw, maxLines: 2, lineHeight: 1.04 });
+    const tfh = (tf.lines.length - 1) * tf.lineHeight + tf.size * (CAP.serif + DESC.serif);
+    const blockH = lineH('mono', 36) + b.S(12) + tfh + b.S(10) + lineH('text', 36);
+    let fy = y + Math.max(fpad, (featH - blockH) / 2);
+    b.text('FEATURING', fx, fy + 36 * CAP.mono, labelFont, th.tileSoft, 'left', { alpha: restIn });
+    fy += lineH('mono', 36) + b.S(12);
+    tf.lines.forEach((l, i) => b.text(l, fx, fy + i * tf.lineHeight + tf.size * CAP.serif, tf.font, th.tileInk, 'left', { alpha: restIn }));
+    fy += tfh + b.S(10);
+    b.line(featured.days > 1 ? `Logged on ${count(featured.days, 'day', 'days')}` : 'Logged on 1 day', fx, fy, 'text', 700, 36, fw, th.tileSoft, 'left', { alpha: restIn });
+    y += featH;
   }
 
-  // Story and portrait: key art, the title over its lower edge, tagline, rating row, billing.
-  const ratingH = id === 'story' ? 250 : b.S(240);
-  const yearSize = id === 'story' ? 250 : b.S(230);
-  const tagH = lineH('italic', b.S(44));
-  const overlap = yearSize * CAP.brand * 0.45;
-  const art = Math.max(200, Math.min(id === 'story' ? 560 : b.S(500), billTop - b.S(30) - ratingH - b.S(34) - tagH - b.S(24) - (yearSize * CAP.brand - overlap) - b.top - b.S(20)));
-  const ax = cx - art / 2;
-  const ay = b.top + b.S(20);
-  cut(b, ax + b.S(34), ay - b.S(10), art, art, 0.06 * titleIn, th.cut, { alpha: clamp01(titleIn * 1.3) });
-  cut(b, ax - b.S(40), ay + art * 0.12, art * 0.34, b.S(44), -0.32 * titleIn, COLORS.cream, { alpha: clamp01(titleIn * 1.3) });
-  cover(b, ax, ay, art, art, featured?.title ?? null, { alpha: artIn, dy: (1 - artIn) * 60 });
-
-  const myFont = cssFont('italic', 700, Math.round(yearSize * 0.46));
-  const yearFont = cssFont('brand', 400, yearSize);
-  const myW = b.m('My', myFont);
-  const yrW = b.m(year, yearFont);
-  const gap = b.S(20);
-  const sx = cx - (myW + gap + yrW) / 2;
-  const base = ay + art + yearSize * CAP.brand - overlap;
-  b.text('My', sx, base, myFont, th.ink, 'left', { alpha: titleIn, stroke: th.bg, lineWidth: b.S(14) });
-  b.text(year, sx + myW + gap, base, yearFont, th.lead, 'left', { alpha: titleIn, stroke: th.bg, lineWidth: b.S(16) });
-  // Clear the italic "My" descender before the tagline.
-  let y = base + Math.round(yearSize * 0.46 * DESC.italic) + b.S(14);
-  y = b.line(tagline, cx, y, 'italic', 500, b.S(44), box.w, th.inkSoft, 'center', { alpha: restIn }) + b.S(34);
-
-  const rw = Math.round(box.w * 0.5);
-  const rowH = Math.min(ratingH, billTop - b.S(30) - y);
-  ratingBox(b, s, box.x, y, rw, rowH, { alpha: restIn });
-  const fx = box.x + rw + b.S(32);
-  const fw = box.x + box.w - fx;
-  let fy = b.line(featured ? 'FEATURING' : 'STARRING', fx, y + b.S(6), 'text', 800, 36, fw, th.inkSoft, 'left', { alpha: restIn }) + b.S(14);
-  if (featured) {
-    fy = b.block(featured.title, fx, fy, { family: 'serif', weight: 700, maxSize: b.S(50), minSize: 36, maxWidth: fw, maxLines: 3, fill: th.ink, lineHeight: 1.04, extra: { alpha: restIn } }) + b.S(12);
-    if (fy + lineH('text', 36) < y + rowH) b.line(featured.days > 1 ? `Logged on ${count(featured.days, 'day', 'days')}` : 'Logged on 1 day', fx, fy, 'text', 600, 36, fw, th.lead, 'left', { alpha: restIn });
-  } else {
-    const n = b.numeral(fmt(s.distinctTitles), fx, fy, b.S(120), fw, th.ink, 'left', { alpha: restIn });
-    b.line(plural(s.distinctTitles, 'title', 'titles'), fx, n.bottom + b.S(12), 'italic', 600, 40, fw, th.inkSoft, 'left', { alpha: restIn });
-  }
+  if (showDots) yearDots(b, s, y + b.S(40), restIn);
 }
+
+// ───────────────────────────── placement ─────────────────────────────
+
+/** Vertical extent of ops, ignoring animation offsets so it is the same in every frame. */
+function extentY(ops: DrawOp[]): [number, number] | null {
+  let lo = Infinity;
+  let hi = -Infinity;
+  const add = (a: number, z: number) => {
+    lo = Math.min(lo, a);
+    hi = Math.max(hi, z);
+  };
+  for (const op of ops) {
+    switch (op.op) {
+      case 'rect':
+      case 'cover':
+      case 'sticker':
+        add(op.y, op.y + op.h);
+        break;
+      case 'circle':
+      case 'play':
+        add(op.cy - op.r, op.cy + op.r);
+        break;
+      case 'arc':
+        add(op.cy - op.r - op.lineWidth / 2, op.cy + op.r + op.lineWidth / 2);
+        break;
+      case 'line':
+        add(Math.min(op.y1, op.y2), Math.max(op.y1, op.y2));
+        break;
+      case 'path':
+        for (let i = 1; i < op.points.length; i += 2) add(op.points[i]!, op.points[i]!);
+        break;
+      case 'text': {
+        const size = Number(/(d+)px/.exec(op.font)?.[1] ?? 0);
+        add(op.y - size * 0.72, op.y + size * 0.22);
+        break;
+      }
+    }
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+
+/**
+ * Cards that stack from the top leave their spare height at the bottom; this moves their content
+ * to sit a little above the middle of the space between the slate and the caption instead.
+ */
+function settle(b: Builder, from: number) {
+  const ext = extentY(b.ops.slice(from));
+  if (!ext) return;
+  const free = b.bottom - b.top - (ext[1] - ext[0]);
+  const shift = Math.round(b.top + free * 0.42 - ext[0]);
+  if (shift < 8) return;
+  for (let i = from; i < b.ops.length; i++) b.ops[i]!.dy = (b.ops[i]!.dy ?? 0) + shift;
+}
+
+/** Families whose content stacks from the top rather than filling the card. */
+const SETTLED = new Set<SceneModel['family']>(['streak', 'day', 'series', 'ranking', 'top', 'poster']);
 
 export function layoutCard(input: LayoutInput): Drawing {
   const P = PRESETS[input.preset];
   const b = new Builder(input.measure, input.theme, P, input.t ?? 1, input.hideTitles);
   const s = input.scene;
   frame(b, s);
+  const from = b.ops.length;
   switch (s.family) {
     case 'opener': opener(b, s); break;
     case 'calendar': calendar(b, s); break;
@@ -881,8 +995,10 @@ export function layoutCard(input: LayoutInput): Drawing {
     case 'series': series(b, s); break;
     case 'ranking': ranking(b, s); break;
     case 'playback': playback(b, s); break;
+    case 'top': top(b, s); break;
     case 'poster': poster(b, s); break;
   }
+  if (SETTLED.has(s.family)) settle(b, from);
   return b.build();
 }
 
@@ -892,6 +1008,8 @@ export function sceneDuration(scene: SceneModel): number {
     case 'opener':
     case 'poster':
       return 1300;
+    case 'top':
+      return 1100;
     case 'calendar':
     case 'months':
     case 'weekday':
