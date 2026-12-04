@@ -53,35 +53,55 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
   );
 }
 
+/** Brand and a help line on the left, two short link columns across the rest, the fine print in its own row. */
 export function SiteFooter() {
   return (
     <footer className={styles.footer}>
-      <div className="page">
-        <p className={styles.footerLead}>
-          Questions? <Link href="/help">Read how to get your file</Link>.
-        </p>
-        <ul className={styles.footerLinks}>
-          <li>
-            <Link href="/">Home</Link>
-          </li>
-          <li>
-            <Link href="/recap">My season</Link>
-          </li>
-          <li>
-            <Link href="/help">Get your file</Link>
-          </li>
-          <li>
-            <Link href="/privacy">Privacy</Link>
-          </li>
-          <li>
-            <a href="https://github.com/Ax1a/netflix-wrapped" rel="noreferrer noopener" target="_blank">
-              Source code
-            </a>
-          </li>
-          <li>
-            <a href="/licenses/ASSETS.txt">Credits and licenses</a>
-          </li>
-        </ul>
+      <div className={`page ${styles.footerTop}`}>
+        <div className={styles.footerBrand}>
+          <Link href="/" className={styles.home} aria-label="Wrapflix home">
+            <Wordmark />
+          </Link>
+          <p>Your viewing year, played back as a season. Read and drawn on your device.</p>
+        </div>
+        <nav aria-labelledby="footer-explore" className={styles.footerCol}>
+          <h2 id="footer-explore">Explore</h2>
+          <ul>
+            <li>
+              <Link href="/">Home</Link>
+            </li>
+            <li>
+              <Link href="/recap">My season</Link>
+            </li>
+            <li>
+              <Link href="/help">Get your file</Link>
+            </li>
+          </ul>
+        </nav>
+        <nav aria-labelledby="footer-about" className={styles.footerCol}>
+          <h2 id="footer-about">About</h2>
+          <ul>
+            <li>
+              <Link href="/privacy">Privacy</Link>
+            </li>
+            <li>
+              <a href="https://github.com/Ax1a/netflix-wrapped" rel="noreferrer noopener" target="_blank">
+                Source code
+              </a>
+            </li>
+            <li>
+              <a href="/licenses/ASSETS.txt">Credits and licenses</a>
+            </li>
+          </ul>
+        </nav>
+        <div className={styles.footerHelp}>
+          <h2>Questions?</h2>
+          <p>
+            <Link href="/help">Read how to get your file</Link> from Netflix in about a minute.
+          </p>
+        </div>
+      </div>
+      <div className={`page ${styles.footerBottom}`}>
         <p className={styles.disclaimer}>
           Wrapflix is an independent, unofficial fan project. It is not affiliated with, sponsored by or endorsed by Netflix, Inc. Your file is read in this browser and is
           never uploaded.
