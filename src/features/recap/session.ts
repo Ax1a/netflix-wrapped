@@ -62,7 +62,6 @@ export interface SessionState {
   player: PlayerState;
   studio: StudioState;
   remember: boolean;
-  artwork: boolean;
   storageNote: string | null;
 }
 
@@ -89,7 +88,6 @@ export type Action =
   | { type: 'player/volume'; volume: number }
   | { type: 'studio/set'; patch: Partial<StudioState> }
   | { type: 'remember/set'; on: boolean; note?: string | null }
-  | { type: 'artwork/set'; on: boolean }
   | { type: 'clear' };
 
 // The soundtrack plays by default; the player's speaker button mutes it.
@@ -107,7 +105,6 @@ export const initialState: SessionState = {
   player: initialPlayer,
   studio: initialStudio,
   remember: false,
-  artwork: false,
   storageNote: null,
 };
 
@@ -193,8 +190,6 @@ export function reducer(s: SessionState, a: Action): SessionState {
       return { ...s, studio: { ...s.studio, ...a.patch } };
     case 'remember/set':
       return { ...s, remember: a.on, storageNote: a.note ?? null };
-    case 'artwork/set':
-      return { ...s, artwork: a.on };
     case 'clear':
       return { ...initialState, hydrated: true, generation: s.generation + 1 };
   }

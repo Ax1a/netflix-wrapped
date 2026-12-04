@@ -4,7 +4,7 @@ import { recognizeEpisode } from './episodes';
 import { compareTitles, competitionRank } from './ranks';
 
 /** Bump whenever a calculation changes; cached results with another version are discarded. */
-export const STATS_VERSION = 1;
+export const STATS_VERSION = 2;
 
 export interface YearSummary {
   year: number;

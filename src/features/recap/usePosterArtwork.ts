@@ -9,6 +9,21 @@ import { type Recap, useSession } from './session';
 // Keep decoded posters and pending requests in memory for the lifetime of this recap.
 const caches = new WeakMap<Recap, Map<string, Promise<ImageBitmap | null>>>();
 
+// Asked once per page load: hosts without the artwork function (`pnpm dev`, a static mirror) get plain covers.
+let availability: Promise<boolean> | null = null;
+
+function artworkAvailable(): Promise<boolean> {
+  availability ??= fetch('/api/artwork', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    .then(async (response) => response.ok && (await response.json()).available === true)
+    .catch(() => false)
+    .then((ok) => {
+      // A network blip should not turn posters off for the rest of the visit.
+      if (!ok) availability = null;
+      return ok;
+    });
+  return availability;
+}
+
 function titlesFor(scene: SceneModel): string[] {
   switch (scene.family) {
     case 'day': return scene.titles.slice(0, 4);
@@ -19,6 +34,15 @@ function titlesFor(scene: SceneModel): string[] {
   }
 }
 
+async function requestPoster(title: string, kind: 'tv' | 'any'): Promise<Response> {
+  return fetch('/api/artwork', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, kind }),
+    cache: 'no-store',
+  });
+}
+
 function loadPoster(cache: Map<string, Promise<ImageBitmap | null>>, label: string, series: boolean) {
   const episode = recognizeEpisode(label);
   const title = episode?.series ?? label;
@@ -27,16 +51,15 @@ function loadPoster(cache: Map<string, Promise<ImageBitmap | null>>, label: stri
   const cached = cache.get(key);
   if (cached) return cached;
 
-  const pending = fetch('/api/artwork', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, kind }),
-    cache: 'no-store',
-  }).then(async (response) => {
+  const pending = (async () => {
+    let response = await requestPoster(title, kind);
+    // An episode Netflix labels without a season ("Gachiakuta: Penta") is still worth one try under its show name.
+    const cut = title.lastIndexOf(': ');
+    if (response.status === 404 && cut > 0) response = await requestPoster(title.slice(0, cut), 'tv');
     if (response.ok) return createImageBitmap(await response.blob());
     if (response.status !== 404) cache.delete(key);
     return null;
-  }).catch(() => {
+  })().catch(() => {
     cache.delete(key);
     return null;
   });
@@ -45,8 +68,12 @@ function loadPoster(cache: Map<string, Promise<ImageBitmap | null>>, label: stri
   return pending;
 }
 
+/**
+ * TMDB posters for the titles a scene features. Always on for personal seasons; the sample uses
+ * invented titles, so it never looks anything up. Only title names leave the device (plan §5).
+ */
 export function usePosterArtwork(scene: SceneModel | undefined, visible: boolean): PosterArtwork | undefined {
-  const recap = useSession((s) => visible && s.artwork && s.recap?.source !== 'sample' ? s.recap : null);
+  const recap = useSession((s) => (visible && s.recap?.source !== 'sample' ? s.recap : null));
   const [result, setResult] = useState<{ scene: SceneModel; artwork: PosterArtwork }>();
 
   useEffect(() => {
@@ -58,12 +85,17 @@ export function usePosterArtwork(scene: SceneModel | undefined, visible: boolean
       cache = new Map();
       caches.set(recap, cache);
     }
+    const posters = cache;
     let current = true;
-    void Promise.all(titles.map(async (title) => [title, await loadPoster(cache, title, scene.family === 'series')] as const)).then((posters) => {
-      const artwork = new Map(posters.filter((poster): poster is readonly [string, ImageBitmap] => poster[1] !== null));
+    void artworkAvailable().then(async (available) => {
+      if (!available || !current) return;
+      const found = await Promise.all(titles.map(async (title) => [title, await loadPoster(posters, title, scene.family === 'series')] as const));
+      const artwork = new Map(found.filter((poster): poster is readonly [string, ImageBitmap] => poster[1] !== null));
       if (current && artwork.size) setResult({ scene, artwork });
     });
-    return () => { current = false; };
+    return () => {
+      current = false;
+    };
   }, [scene, recap]);
 
   return recap && result && result.scene === scene ? result.artwork : undefined;

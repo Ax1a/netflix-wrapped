@@ -131,5 +131,18 @@ describe('recognized series', () => {
     expect(recognizeEpisode('Mission: Improbable')).toBeNull();
     expect(recognizeEpisode('Kite Season: Part 2')).toBeNull();
     expect(recognizeEpisode('Night Bus')).toBeNull();
+    expect(recognizeEpisode('Glass Onion: A Knives Out Mystery')).toBeNull();
+    expect(recognizeEpisode('Episode 12')).toBeNull();
+  });
+
+  it('recognizes named seasons, story arcs and numbered episodes from real exports', () => {
+    expect(recognizeEpisode('Black Clover: Black Clover III: Dawn')).toEqual({ series: 'Black Clover', marker: 'Black Clover III', episode: 'Dawn' });
+    expect(recognizeEpisode('Stranger Things: Stranger Things 5: Chapter One: The Crawl')?.series).toBe('Stranger Things');
+    expect(recognizeEpisode('Yowamushi Pedal: Yowamushi Pedal Grande Road: Ride On')?.series).toBe('Yowamushi Pedal');
+    expect(recognizeEpisode('Cyberpunk: Edgerunners: Cyberpunk: Edgerunners 2: Zero')?.series).toBe('Cyberpunk: Edgerunners');
+    expect(recognizeEpisode('Demon Slayer: Kimetsu no Yaiba: Mugen Train Arc: Flame')?.series).toBe('Demon Slayer: Kimetsu no Yaiba');
+    expect(recognizeEpisode('Tomb Raider King: Episode 12')).toEqual({ series: 'Tomb Raider King', marker: '', episode: 'Episode 12' });
+    // The repeated name still needs an episode after it.
+    expect(recognizeEpisode('Black Clover: Black Clover III')).toBeNull();
   });
 });
