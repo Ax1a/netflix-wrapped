@@ -585,15 +585,6 @@
   background: #1a1a1a;
 }
 
-.artworkOption {
-  margin-block: 10px 18px;
-}
-
-.artworkOption small {
-  display: block;
-  color: var(--grey);
-}
-
 .toggle {
   display: flex;
   gap: 14px;

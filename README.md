@@ -39,9 +39,9 @@ Turn local saving off before importing to keep the recap in tab memory only. Tur
 
 ### Movie and TV artwork
 
-Enable **Show movie and TV posters** in Episodes to look up artwork for the titles featured in your recap. Wrapflix sends those titles to TMDB through its host. Unmatched titles and exported PNGs use plain covers. Lookup stays off by default and the sample uses invented titles.
+Episodes show TMDB artwork for the titles featured in your recap. Wrapflix sends only those title names to TMDB through its host. Unmatched titles and exported PNGs use plain covers. The sample uses invented titles, so it never looks anything up.
 
-Posters come from a Cloudflare Pages Function (`functions/api/artwork.ts`) that holds the TMDB token on the server. The browser never sees it. `pnpm dev` does not run that function, so the poster switch reports artwork as unavailable there.
+Posters come from a Cloudflare Pages Function (`functions/api/artwork.ts`) that holds the TMDB token on the server. The browser never sees it. `pnpm dev` does not run that function, so episodes use plain covers there.
 
 1. Sign in at [themoviedb.org](https://www.themoviedb.org), open **Settings → API**, and copy the **API Read Access Token** (the long token, not the short API key). [TMDB application authentication](https://developer.themoviedb.org/docs/authentication-application)
 2. **Locally:** copy `.dev.vars.example` to `.dev.vars` (git-ignored), paste the token after `TMDB_READ_ACCESS_TOKEN=`, stop `pnpm dev`, then run `pnpm preview:functions` and open http://localhost:8788. This builds the export and serves it together with the artwork and ratings endpoints.

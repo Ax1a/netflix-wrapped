@@ -14,7 +14,7 @@ import { FilePickButton } from '../import/FilePickButton';
 import { ImportFlow, ValidationList } from '../import/ImportFlow';
 import { SaveHistoryToggle } from '../import/SaveHistoryToggle';
 import { clearEverything, playSample, recompute } from '../import/importer';
-import { dispatch, selectStats, store, useScenes, useSession } from './session';
+import { dispatch, selectStats, useScenes, useSession } from './session';
 import { StoryPlayer, openStory } from './StoryPlayer';
 import { HowWeCounted, TextSummary } from './TextSummary';
 import styles from './recap.module.css';
@@ -195,7 +195,6 @@ function RecapHome() {
           <h2 id="chapters-title" className="row-title">
             Episodes
           </h2>
-          {recap.source !== 'sample' && <ArtworkOption />}
         </div>
         <ol className={styles.chapters}>
           {scenes.map((scene, i) => (
@@ -229,44 +228,6 @@ function RecapHome() {
 
       <DataControls />
     </>
-  );
-}
-
-function ArtworkOption() {
-  const artwork = useSession((s) => s.artwork);
-  const [checking, setChecking] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
-
-  const toggle = async (on: boolean) => {
-    setUnavailable(false);
-    if (!on) {
-      dispatch({ type: 'artwork/set', on: false });
-      return;
-    }
-    const { generation } = store.getState();
-    setChecking(true);
-    try {
-      const response = await fetch('/api/artwork', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
-      if (!response.ok || !(await response.json()).available) throw new Error('Artwork unavailable');
-      if (store.getState().generation === generation) dispatch({ type: 'artwork/set', on: true });
-    } catch {
-      setUnavailable(true);
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  return (
-    <div className={styles.artworkOption}>
-      <label className={styles.toggle}>
-        <input type="checkbox" checked={artwork} disabled={checking} onChange={(event) => void toggle(event.target.checked)} />
-        <span>
-          <strong>Show movie and TV posters</strong>
-          <small>Wrapflix sends the titles used for artwork to TMDB when this is on.</small>
-        </span>
-      </label>
-      {unavailable && <p role="status" className="muted">TMDB artwork is unavailable on this host.</p>}
-    </div>
   );
 }
 

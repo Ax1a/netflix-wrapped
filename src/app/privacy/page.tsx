@@ -19,7 +19,11 @@ export default function PrivacyPage() {
             <li>
               Finishing a season adds one to a public counter with no details about you or your history. See <a href="#ratings">the ratings counter</a>.
             </li>
-            <li>Movie and TV artwork is off by default. If you enable it in Episodes, Wrapflix sends only the titles used for artwork to its host and TMDB. The host keeps a shared copy of each poster for up to seven days, stored by title alone with nothing that identifies you. The setting lasts for the current tab session.</li>
+            <li>
+              To show movie and TV posters, Wrapflix sends the names of the few titles featured in your episodes to its host, which looks them up on TMDB. Nothing
+              else from your file goes with them. The host keeps a shared copy of each poster for up to seven days, stored by title alone with nothing that
+              identifies you. The sample never looks anything up.
+            </li>
             <li>A background worker counts the CSV rows and releases them when your recap is ready.</li>
           </ul>
         </section>
