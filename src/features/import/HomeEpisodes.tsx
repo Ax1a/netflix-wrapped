@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useRef } from 'react';
 import type { SceneFamily } from '@/domain/story/buildScenes';
-import { storyLook } from '@/rendering/storyThemes';
+import { familyTheme, storyTheme } from '@/rendering/storyThemes';
+import { THEMES } from '@/rendering/tokens';
 import { useScrollLinkedRow } from '@/components/useScrollLinkedRow';
 import { dispatch, scenesFor, useSession } from '../recap/session';
 import { openStory } from '../recap/StoryPlayer';
@@ -11,17 +12,17 @@ import styles from './home.module.css';
 
 const GUIDE: { family: SceneFamily; title: string; blurb: string }[] = [
   { family: 'opener', title: 'Pilot', blurb: 'Your year opens with every entry, day and title.' },
-  { family: 'calendar', title: 'Showing up', blurb: 'Every day you pressed play, lit up on a calendar.' },
+  { family: 'calendar', title: 'Showing up', blurb: 'A barcode of every day you pressed play.' },
   { family: 'streak', title: 'No days off', blurb: 'Your longest run of back-to-back days.' },
   { family: 'months', title: 'Peak season', blurb: 'The month you watched the most.' },
-  { family: 'weekday', title: 'Appointment viewing', blurb: 'Your week in outline, with your go-to day filled in.' },
+  { family: 'weekday', title: 'Appointment viewing', blurb: 'Your go-to day, printed like a TV guide.' },
   { family: 'day', title: 'The marathon', blurb: 'Your single biggest day on the couch.' },
   { family: 'title', title: 'On repeat', blurb: 'The title you kept coming back to.' },
   { family: 'series', title: 'Season pass', blurb: 'The series you followed furthest.' },
-  { family: 'ranking', title: 'The ensemble', blurb: 'The titles you kept coming back to.' },
+  { family: 'ranking', title: 'The ensemble', blurb: 'Your most-returned titles, as end credits.' },
   { family: 'playback', title: 'Prime time', blurb: 'When you press play, on a 24-hour dial. Detailed files only.' },
   { family: 'top', title: 'Top of the charts', blurb: 'Your five most-watched shows and movies.' },
-  { family: 'poster', title: 'Season finale', blurb: 'Your year on one card, in four styles to share.' },
+  { family: 'poster', title: 'Season finale', blurb: 'Your year on one card, sized for your story or feed.' },
 ];
 
 export function HomeEpisodes() {
@@ -32,8 +33,8 @@ export function HomeEpisodes() {
   const row = useRef<HTMLOListElement>(null);
   const router = useRouter();
   const episodes = scenes.length
-    ? scenes.map((scene) => ({ id: scene.id, title: scene.chapter, art: scene.copy.headline, blurb: scene.copy.sub, family: scene.family }))
-    : GUIDE.map((item) => ({ id: item.family, title: item.title, art: item.title, blurb: item.blurb, family: item.family }));
+    ? scenes.map((scene) => ({ id: scene.id, title: scene.chapter, art: scene.copy.headline, blurb: scene.copy.sub, theme: storyTheme(scene) }))
+    : GUIDE.map((item) => ({ id: item.family, title: item.title, art: item.title, blurb: item.blurb, theme: familyTheme(item.family) }));
 
   useScrollLinkedRow(section, row, episodes.length);
 
@@ -51,7 +52,7 @@ export function HomeEpisodes() {
       </div>
       <ol ref={row} role="list" className={styles.episodeRow}>
         {episodes.map((episode, index) => {
-          const look = storyLook(episode.family);
+          const theme = THEMES[episode.theme];
           const card = (
             <>
               <span className={`grain ${styles.episodeArt}`}>
@@ -67,7 +68,7 @@ export function HomeEpisodes() {
             </>
           );
           return (
-            <li key={episode.id} className={styles.episode} style={{ '--ep-bg': look.bg, '--ep-ink': look.ink, '--ep-lead': look.accent, '--ep-cut': look.sticker } as React.CSSProperties}>
+            <li key={episode.id} className={styles.episode} style={{ '--ep-bg': theme.bg, '--ep-ink': theme.ink, '--ep-lead': theme.lead, '--ep-cut': theme.cut } as React.CSSProperties}>
               {scenes.length ? (
                 <button type="button" className={styles.episodeButton} onClick={() => play(index)}>
                   <span className="visually-hidden">{`Play episode ${index + 1}. `}</span>

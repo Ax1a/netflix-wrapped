@@ -136,7 +136,7 @@ function RecapHome() {
           <div className={styles.fan}>
             {fan.map((scene, i) => (
               <div key={scene.id} className={styles.fanCard} style={{ '--i': i - 1 } as React.CSSProperties}>
-                <SceneCanvas scene={scene} preset="story" theme={THEMES[storyTheme(scene)]} mode="story" showArtwork />
+                <SceneCanvas scene={scene} preset="story" theme={THEMES[storyTheme(scene)]} showArtwork />
               </div>
             ))}
           </div>
@@ -208,7 +208,7 @@ function RecapHome() {
             <li key={scene.id}>
               <button type="button" className={styles.chapter} onClick={() => openStory(i)}>
                 <span className={styles.thumbWrap}>
-                  <SceneCanvas scene={scene} preset="story" theme={THEMES[storyTheme(scene)]} className={styles.thumb} mode="story" showArtwork />
+                  <SceneCanvas scene={scene} preset="story" theme={THEMES[storyTheme(scene)]} className={styles.thumb} showArtwork />
                   <span className={styles.thumbPlay} aria-hidden="true">
                     <svg viewBox="0 0 24 24">
                       <path d="M8 5v14l11-7z" fill="currentColor" />

@@ -19,25 +19,6 @@ export const COLORS = {
   navy: '#0B1230',
 } as const;
 
-/**
- * The story's slide colours: every episode plays on its own full-bleed colour, with the signature
- * red for the pilot and the charts. Ink on each is black or white, whichever reads better.
- */
-export const SLIDE = {
-  red: '#E50914',
-  black: '#0B0B0B',
-  cream: '#F4EFE6',
-  pink: '#FF4FB0',
-  blue: '#2B36F5',
-  orange: '#FF6B1F',
-  lilac: '#C7B5FF',
-  lime: '#D6FF3D',
-  green: '#3DDC63',
-  amber: '#FFB547',
-  ink: '#111111',
-  white: '#FFFFFF',
-} as const;
-
 /** Condensed marquee lettering: wordmark, slates and big numbers. One weight. */
 export const FONT_BRAND = '"Bebas Neue", "Arial Narrow", Impact, sans-serif';
 /** A soft, slightly wonky seventies serif, like a TV-guide headline. Upright and italic. */
