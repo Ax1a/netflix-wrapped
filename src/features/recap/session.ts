@@ -178,8 +178,9 @@ export function reducer(s: SessionState, a: Action): SessionState {
       return { ...s, yearConfirmed: true };
     case 'year/change':
       return { ...s, yearConfirmed: false, player: { ...s.player, open: false } };
+    // Opening the story starts it playing; the player's pause button (or Space) stops it.
     case 'player/open':
-      return { ...s, player: { ...s.player, open: true, index: a.index ?? s.player.index } };
+      return { ...s, player: { ...s.player, open: true, index: a.index ?? s.player.index, autoplay: true } };
     case 'player/close':
       return { ...s, player: { ...s.player, open: false, autoplay: false } };
     case 'player/goto':

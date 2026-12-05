@@ -64,8 +64,8 @@ function Svg({ children }: { children: React.ReactNode }) {
 
 /**
  * The story (plan §3 storyboard and motion), dressed as a streaming watch screen: each chapter is an
- * episode of the viewer's season. Manual by default, optional autoplay with at least seven seconds
- * per episode, visible controls with accessible names, and gestures only as shortcuts. The soundtrack
+ * episode of the viewer's season. It plays from the moment it opens, at least seven seconds per
+ * episode, with a visible pause control, accessible names, and gestures only as shortcuts. The soundtrack
  * starts with the story and can be muted at any time.
  */
 export function StoryPlayer() {
@@ -161,7 +161,7 @@ export function StoryPlayer() {
     };
   }, [player.open, scene, theme, width, reduced, artwork]);
 
-  // Optional autoplay: at least seven seconds per episode, longer for a long voice-over; stops at the finale.
+  // Autoplay: at least seven seconds per episode, longer for a long voice-over; stops at the finale.
   useEffect(() => {
     if (!player.open || !player.autoplay) return;
     if (index >= last) {
