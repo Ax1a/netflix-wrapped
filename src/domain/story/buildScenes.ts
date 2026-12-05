@@ -2,6 +2,7 @@ import { MONTHS, WEEKDAYS, formatLongDate, formatRange, fromDayNumber, dayNumber
 import type { CivilDate } from '../history/types';
 import type { BandStat, StreakRun, YearStats } from '../stats/computeYearStats';
 import { BANDS } from '../stats/computeYearStats';
+import { tallyGenres, type GenreMap } from '../stats/genres';
 import { cutRanked } from '../stats/ranks';
 import { count, fmt, formatPlayback, joinList, playbackHero, plural, unitFor, words, type Unit } from './format';
 
@@ -20,6 +21,8 @@ export type SceneFamily =
   | 'day'
   | 'title'
   | 'series'
+  | 'movies'
+  | 'genre'
   | 'ranking'
   | 'playback'
   | 'top'
@@ -55,13 +58,15 @@ interface Base {
 
 export type SceneModel =
   | (Base & { family: 'opener'; entries: number; activeDays: number; distinctTitles: number; months: number[]; lastDate: CivilDate })
-  | (Base & { family: 'calendar'; activeDays: number; activeDates: CivilDate[] })
+  | (Base & { family: 'calendar'; activeDays: number; activeDates: CivilDate[]; entries: number; span: number })
   | (Base & { family: 'streak'; length: number; run: StreakRun; runDates: CivilDate[]; tiedRuns: number })
   | (Base & { family: 'months'; months: number[]; leaders: number[]; entries: number })
   | (Base & { family: 'weekday'; weekdays: number[]; leaders: number[]; entries: number })
   | (Base & { family: 'day'; date: CivilDate; count: number; titles: string[]; tiedWith: number })
   | (Base & { family: 'title'; title: string; days: number; entries: number; tiedWith: number })
   | (Base & { family: 'series'; series: string; episodes: number; days: number })
+  | (Base & { family: 'movies'; rows: MovieRow[]; tiedBeyond: number; movies: number; entries: number })
+  | (Base & { family: 'genre'; rows: GenreRow[]; leaders: number; matchedMovies: number; totalMovies: number })
   | (Base & { family: 'ranking'; rows: { rank: number; title: string; days: number }[]; tiedBeyond: number; returning: number })
   | (Base & { family: 'playback'; seconds: number; bands: BandStat[]; leaders: string[] })
   | (Base & { family: 'top'; rows: TopRow[]; tiedBeyond: number })
@@ -72,6 +77,11 @@ export type SceneModel =
       distinctTitles: number;
       third: { value: string; label: string };
       featured: { title: string; days: number } | null;
+      /** Longest run of back-to-back days (0 when there is no run of two). */
+      streak: number;
+      /** The most-watched shows and movies, at most five, for the share bar and lists. */
+      top: { title: string; kind: 'series' | 'title'; entries: number }[];
+      viewer: ViewerType;
       activeDates: CivilDate[];
       months: number[];
       monthLeaders: number[];
@@ -88,9 +98,57 @@ export interface TopRow {
   days: number;
 }
 
+/** One of the most-played movies. */
+export interface MovieRow {
+  rank: number;
+  title: string;
+  entries: number;
+  days: number;
+}
+
+/** One genre in the year's mix, with its share of the movie plays that had genre data. */
+export interface GenreRow {
+  rank: number;
+  genre: string;
+  entries: number;
+  movies: number;
+  /** 0–1. Shares can add up past 1, because a movie can have several genres. */
+  share: number;
+}
+
+/** A share as a whole percentage, never rounded up to 100 or down to 0. */
+export function percent(share: number): string {
+  if (share <= 0) return '0%';
+  if (share >= 1) return '100%';
+  return `${Math.min(99, Math.max(1, Math.round(share * 100)))}%`;
+}
+
 /** The small line under a top-five title: episodes for a series, days for anything else. */
 export function topRowDetail(row: TopRow): string {
   return row.kind === 'series' ? count(row.episodes, 'episode', 'episodes') : `Logged on ${count(row.days, 'day', 'days')}`;
+}
+
+/** A light-hearted label for the year's viewing habit, printed on the finale cards. */
+export interface ViewerType {
+  label: string;
+  /** One sentence for the headline card. */
+  line: string;
+}
+
+/**
+ * The first rule that matches wins: a series that took a fifth of the year, a week-long run,
+ * weekends, late nights, rewatching, variety, and otherwise a casual viewer.
+ */
+export function viewerType(stats: YearStats): ViewerType {
+  const lead = stats.topShows[0];
+  if (lead && lead.kind === 'series' && lead.entries >= 10 && lead.entries / stats.entries >= 0.2) return { label: 'Binge-watcher', line: 'A proper binge-watcher.' };
+  if (stats.longestStreak.length >= 7) return { label: 'Daily regular', line: 'Barely took a day off.' };
+  if (stats.weekdayLeaders.length > 0 && stats.weekdayLeaders.every((d) => d >= 5)) return { label: 'Weekend warrior', line: 'Weekends were for watching.' };
+  const bands = stats.playback?.bandLeaders ?? [];
+  if (bands.length > 0 && bands.every((b) => b === 'late' || b === 'overnight')) return { label: 'Night owl', line: 'Up past bedtime, again.' };
+  if (stats.returningTitles.length >= 3 && stats.returningTitles.length / stats.distinctTitles >= 0.25) return { label: 'Comfort rewatcher', line: 'Old favourites, on repeat.' };
+  if (stats.distinctTitles >= 10 && stats.distinctTitles / stats.entries >= 0.8) return { label: 'Explorer', line: 'Always something new.' };
+  return { label: 'Casual viewer', line: 'Watching on your own terms.' };
 }
 
 export type SceneOf<F extends SceneFamily> = Extract<SceneModel, { family: F }>;
@@ -101,7 +159,13 @@ export function copyFor(scene: SceneModel, hideTitles: boolean): SceneCopy {
 
 const yearPhrase = (year: number, partial: boolean) => (partial ? `${year} so far` : String(year));
 
-export function buildScenes(stats: YearStats, opts: { currentYear: number }): SceneModel[] {
+export interface SceneOptions {
+  currentYear: number;
+  /** Genres per movie title. Without them (offline, or no match) the genre episode is left out. */
+  genres?: GenreMap | null;
+}
+
+export function buildScenes(stats: YearStats, opts: SceneOptions): SceneModel[] {
   const { year } = stats;
   const partial = year >= opts.currentYear;
   const unit = unitFor(stats.kind);
@@ -153,6 +217,9 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       sfx: '[remote clicks]',
       activeDays: stats.activeDays,
       activeDates: stats.activeDates,
+      entries: stats.entries,
+      // Days the season covers: the whole year, or up to the last recorded day while it is still on.
+      span: partial ? dayNumber(stats.lastDate) - dayNumber(`${year}-01-01`) + 1 : dayNumber(`${year}-12-31`) - dayNumber(`${year}-01-01`) + 1,
       copy: {
         kicker: 'Showing days',
         headline,
@@ -357,6 +424,78 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
     });
   }
 
+  // Feature presentation: the most-played movies (needs at least three to be a list)
+  if (stats.movies.length >= 3) {
+    const ranked = stats.movies.map((m) => ({ item: m, rank: m.rank }));
+    const { shown, tiedBeyond } = cutRanked(ranked, 5);
+    const rows: MovieRow[] = shown.map(({ item, rank }) => ({ rank, title: item.title, entries: item.entries, days: item.days }));
+    const lead = rows[0]!;
+    const entries = stats.movies.reduce((n, m) => n + m.entries, 0);
+    const headline = `${lead.title} was your most-played movie.`;
+    const sub = `${count(stats.movies.length, 'movie', 'movies')} · ${count(entries, unit.one, unit.many)}`;
+    const list = rows.map((r) => `${r.rank}. ${r.title}, ${count(r.entries, unit.one, unit.many)}`).join('; ');
+    const tieNote = tiedBeyond > 0 ? ` ${count(tiedBeyond, 'more movie', 'more movies')} tied at the last rank.` : '';
+    const note = ' Movies are titles with no season or episode markers, so a special or two may be counted with them.';
+    scenes.push({
+      ...base,
+      id: 'movies',
+      family: 'movies',
+      chapter: 'Feature presentation',
+      sfx: '[projector whirs]',
+      rows,
+      tiedBeyond,
+      movies: stats.movies.length,
+      entries,
+      copy: {
+        kicker: 'Feature presentation',
+        headline,
+        sub,
+        caption: `My top movies of ${yp}: ${rows.slice(0, 3).map((r) => r.title).join(', ')}. Made with Wrapflix.`,
+        description: `Your most-played movies of ${yp}, ranked by ${unit.many}: ${list}.${tieNote}${note}`,
+      },
+      hidden: {
+        kicker: 'Feature presentation',
+        headline: `Your top ${rows.length} movies of ${yp}.`,
+        sub,
+        caption: `My top ${rows.length} movies of ${yp}, wrapped. Made with Wrapflix.`,
+        description: `Your top ${rows.length} movies had ${joinList(rows.map((r) => count(r.entries, unit.one, unit.many)))}. Title names are hidden.${note}`,
+      },
+    });
+  }
+
+  // Typecast: the genre that was on screen most, from the movies' looked-up genres
+  const tally = opts.genres ? tallyGenres(stats.movies, opts.genres) : null;
+  const leadGenre = tally?.genres[0];
+  if (tally && leadGenre && tally.matchedMovies >= 3 && leadGenre.entries >= 2) {
+    const rows: GenreRow[] = tally.genres.slice(0, 5).map((g) => ({ ...g, share: g.entries / tally.matchedEntries }));
+    const leaders = tally.genres.filter((g) => g.rank === 1).map((g) => g.genre);
+    const share = percent(rows[0]!.share);
+    const headline = leaders.length === 1 ? `${leaders[0]} was your genre.` : `${joinList(leaders.slice(0, 3))} tied as your genre.`;
+    const from =
+      tally.matchedMovies === tally.totalMovies
+        ? `all ${count(tally.totalMovies, 'movie', 'movies')}`
+        : `${fmt(tally.matchedMovies)} of your ${count(tally.totalMovies, 'movie', 'movies')}`;
+    scenes.push({
+      ...base,
+      id: 'genre',
+      family: 'genre',
+      chapter: 'Typecast',
+      sfx: '[clapperboard snaps]',
+      rows,
+      leaders: leaders.length,
+      matchedMovies: tally.matchedMovies,
+      totalMovies: tally.totalMovies,
+      copy: {
+        kicker: 'Your genre',
+        headline,
+        sub: `In ${share} of your movie ${unit.many}`,
+        caption: `My ${yp} genre: ${leaders[0]}, in ${share} of my movie ${unit.many}. Made with Wrapflix.`,
+        description: `${headline} Share of movie ${unit.many} by genre: ${rows.map((r) => `${r.genre} ${percent(r.share)}`).join(', ')}. Genres were matched for ${from}; a movie with several genres counts for each.`,
+      },
+      hidden: null,
+    });
+  }
+
   // Ranking of returning titles (needs at least three to be a list)
   if (stats.returningTitles.length >= 3) {
     const ranked = stats.returningTitles.map((t) => ({ item: t, rank: t.rank }));
@@ -485,6 +624,9 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       distinctTitles: stats.distinctTitles,
       third,
       featured,
+      streak: streakLen >= 2 ? streakLen : 0,
+      top: stats.topShows.slice(0, 5).map((x) => ({ title: x.title, kind: x.kind, entries: x.entries })),
+      viewer: viewerType(stats),
       activeDates: stats.activeDates,
       months: stats.months,
       monthLeaders: stats.monthLeaders,

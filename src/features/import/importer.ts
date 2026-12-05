@@ -7,7 +7,9 @@ import * as cache from '@/platform/storage';
 import { broadcast } from '@/platform/broadcast';
 import { soundtrack } from '@/platform/audio';
 import { countEvent } from '@/platform/ratings';
-import { SAMPLE_NAME, SAMPLE_URL } from './sample';
+import { lookUpGenres } from '@/platform/genres';
+import { moviesToLookUp } from '@/domain/stats/genres';
+import { SAMPLE_GENRES, SAMPLE_NAME, SAMPLE_URL } from './sample';
 import type { ComputedImport, FromWorker, Inspection } from '@/workers/protocol';
 import { dispatch, store, type Recap, type Source } from '../recap/session';
 
@@ -18,6 +20,9 @@ import { dispatch, store, type Recap, type Source } from '../recap/session';
  */
 
 let worker: Worker | null = null;
+
+/** Movies looked up for genres per import, most played first: enough to cover nearly every play. */
+const GENRE_LOOKUPS = 150;
 let seq = 0;
 
 interface Active {
@@ -166,6 +171,7 @@ async function applyCached(a: Active, entry: cache.AliasEntry): Promise<boolean>
     validation: entry.validation,
     years: stored.years,
     stats: stored.stats,
+    genres: stored.genres,
     cache: 'exact',
   });
   return true;
@@ -184,14 +190,17 @@ async function finish(a: Active, result: ComputedImport) {
     validation: result.validation,
     years: result.years,
     stats: canonicalHit?.stats ?? result.stats,
+    genres: canonicalHit?.genres,
     cache: canonicalHit ? 'canonical' : 'none',
   });
 }
 
-async function complete(a: Active, recap: Recap) {
+async function complete(a: Active, found: Recap) {
   a.finished = true;
   stopWorker();
   const stillValid = () => a === active && store.getState().generation === a.generation;
+  const recap = { ...found, genres: found.genres ?? (await genresFor(a, found)) };
+  if (!stillValid()) return;
   let storageNote: string | null | undefined;
   const v = recap.validation;
   if (a.source === 'file' && a.fileDigest && v) {
@@ -200,7 +209,7 @@ async function complete(a: Active, recap: Recap) {
       a.fileDigest,
       cache.settingsKeyFor(recap.kind, recap.settings),
       { recapKey: recap.id, settings: recap.settings, validation: v },
-      { recapKey: recap.id, kind: recap.kind, settings: recap.settings, years: recap.years, stats: recap.stats },
+      { recapKey: recap.id, kind: recap.kind, settings: recap.settings, years: recap.years, stats: recap.stats, genres: recap.genres },
       a.file,
       stillValid,
       persist,
@@ -211,13 +220,27 @@ async function complete(a: Active, recap: Recap) {
   const skipped = v ? Object.values(v.invalid).reduce((n, x) => n + (x ?? 0), 0) + Object.values(v.excluded).reduce((n, x) => n + (x ?? 0), 0) : 0;
   const review = skipped > 0 && a.source !== 'sample';
   active = null;
-  dispatch({ type: 'import/ready', requestId: a.requestId, recap, review, storageNote });
+  // A file with one season goes straight into its story; a recompute (new time zone) stays on the page.
+  const play = a.source === 'file' && !a.preset && recap.years.length === 1;
+  dispatch({ type: 'import/ready', requestId: a.requestId, recap, review, storageNote, play });
   // The public counter gets one "wrap" per file, the first time this browser builds a season from it.
   // Re-opening a saved season or changing settings for the same file in this tab does not count again.
   if (a.source === 'file' && recap.cache === 'none' && a.fileDigest && !counted.has(a.fileDigest)) {
     counted.add(a.fileDigest);
     countEvent('wrap');
   }
+}
+
+/**
+ * Genres for the genre episode. Only movie titles go out, never for the sample (it has its own
+ * list), and a failed lookup leaves null so the next import of the file tries again.
+ */
+async function genresFor(a: Active, recap: Recap) {
+  if (a.source === 'sample') return SAMPLE_GENRES;
+  const titles = moviesToLookUp(Object.values(recap.stats), GENRE_LOOKUPS);
+  if (titles.length === 0) return {};
+  dispatch({ type: 'import/genres', requestId: a.requestId });
+  return lookUpGenres(titles).catch(() => null);
 }
 
 /** Re-read the same file with new settings, e.g. a timezone change after import. */

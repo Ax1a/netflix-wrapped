@@ -2,7 +2,8 @@
 
 import type { SceneModel } from '@/domain/story/buildScenes';
 import type { Drawing, PosterArtwork } from './drawing';
-import { layoutCard } from './layout';
+import { layoutCard, layoutEpisode } from './layout';
+import type { WrapChoice } from './wrap';
 import { paint } from './painter';
 import { PRESETS, type PresetId } from './presets';
 import type { Measure } from './text';
@@ -56,10 +57,17 @@ export interface CardOptions {
   theme: Theme;
   hideTitles: boolean;
   t?: number;
+  /** The finale card's style and colourway. */
+  wrap?: WrapChoice;
 }
 
 export function drawingFor(o: CardOptions): Drawing {
   return layoutCard({ ...o, measure });
+}
+
+/** An episode `ms` into the story: its voice-over, then its card building in (Infinity for the settled card). */
+export function episodeDrawing(scene: SceneModel, theme: Theme, ms: number, hideTitles: boolean): Drawing {
+  return layoutEpisode({ scene, theme, measure, ms, hideTitles });
 }
 
 /**

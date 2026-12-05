@@ -4,7 +4,7 @@ import { recognizeEpisode } from './episodes';
 import { compareTitles, competitionRank } from './ranks';
 
 /** Bump whenever a calculation changes; cached results with another version are discarded. */
-export const STATS_VERSION = 3;
+export const STATS_VERSION = 4;
 
 export interface YearSummary {
   year: number;
@@ -39,6 +39,15 @@ export interface ShowStat {
   entries: number;
   /** Distinct episode titles for a series; 1 for a single title. */
   episodes: number;
+  days: number;
+  rank: number;
+}
+
+/** A title with no season or episode markers: a film, a special or another one-off. */
+export interface MovieStat {
+  title: string;
+  entries: number;
+  /** Distinct dates the title was logged. */
   days: number;
   rank: number;
 }
@@ -105,6 +114,11 @@ export interface YearStats {
   series: SeriesStat[];
   /** Most-watched shows and movies by entries, episodes grouped under their series. At most TOP_SHOWS_KEPT. */
   topShows: ShowStat[];
+  /**
+   * Every title without series markers, ranked by entries then days. Kept whole, because the genre
+   * episode weighs each movie by how often it was played.
+   */
+  movies: MovieStat[];
   firstDay: DayCount;
   lastDay: DayCount;
   playback: PlaybackStats | null;
@@ -240,6 +254,12 @@ export function computeYearStats(all: DatedRecord[], year: number, kind: SourceK
     .slice(0, TOP_SHOWS_KEPT)
     .map(({ item, rank }) => ({ ...item, rank }));
 
+  const movies: MovieStat[] = competitionRank(
+    [...byShow.values()].filter((x) => x.kind === 'title').map((x) => ({ title: x.title, entries: x.entries, days: x.dates.size })),
+    (x) => x.entries,
+    (a, b) => b.days - a.days || compareTitles(a.title, b.title),
+  ).map(({ item, rank }) => ({ ...item, rank }));
+
   const firstDate = activeDates[0]!;
   const lastDate = activeDates[activeDates.length - 1]!;
   const first = byDate.get(firstDate)!;
@@ -281,6 +301,7 @@ export function computeYearStats(all: DatedRecord[], year: number, kind: SourceK
     returningTitles,
     series,
     topShows,
+    movies,
     firstDay: dayCount(firstDate, first.count, first.titles),
     lastDay: dayCount(lastDate, last.count, last.titles),
     playback,

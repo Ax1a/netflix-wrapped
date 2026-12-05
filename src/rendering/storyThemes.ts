@@ -15,6 +15,8 @@ const BY_FAMILY: Record<SceneFamily, ThemeId> = {
   day: 'matinee',
   title: 'latenight',
   series: 'primetime',
+  movies: 'redcarpet',
+  genre: 'listings',
   ranking: 'primetime',
   playback: 'latenight',
   top: 'signature',

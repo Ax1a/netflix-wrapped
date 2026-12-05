@@ -24,6 +24,11 @@ export default function PrivacyPage() {
               else from your file goes with them. The host keeps a shared copy of each poster for up to seven days, stored by title alone with nothing that
               identifies you. The sample never looks anything up.
             </li>
+            <li>
+              To find your most-watched genre, Wrapflix sends the names of up to 150 of your most-played movies to its host, one title per request, and the host looks
+              up each movie’s genres on TMDB. No dates, counts, series or profile details go with them. The host keeps a shared copy of each title’s genres for up to 30
+              days, stored by title alone. The genres are saved with your recap on this device. The sample uses its own built-in genres.
+            </li>
             <li>A background worker counts the CSV rows and releases them when your recap is ready.</li>
           </ul>
         </section>

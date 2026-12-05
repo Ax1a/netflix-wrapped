@@ -19,6 +19,8 @@ const GUIDE: { family: SceneFamily; title: string; blurb: string }[] = [
   { family: 'day', title: 'The marathon', blurb: 'Your single biggest day on the couch.' },
   { family: 'title', title: 'On repeat', blurb: 'The title you kept coming back to.' },
   { family: 'series', title: 'Season pass', blurb: 'The series you followed furthest.' },
+  { family: 'movies', title: 'Feature presentation', blurb: 'Your most-played movies, under the marquee.' },
+  { family: 'genre', title: 'Typecast', blurb: 'The genre your movies kept landing in.' },
   { family: 'ranking', title: 'The ensemble', blurb: 'Your most-returned titles, as end credits.' },
   { family: 'playback', title: 'Prime time', blurb: 'When you press play, on a 24-hour dial. Detailed files only.' },
   { family: 'top', title: 'Top of the charts', blurb: 'Your five most-watched shows and movies.' },
@@ -28,7 +30,7 @@ const GUIDE: { family: SceneFamily; title: string; blurb: string }[] = [
 export function HomeEpisodes() {
   const personal = useSession((s) => s.personal);
   const year = personal?.year;
-  const scenes = scenesFor(year == null ? null : personal?.recap.stats[year]);
+  const scenes = scenesFor(year == null ? null : personal?.recap.stats[year], personal?.recap.genres ?? null);
   const section = useRef<HTMLElement>(null);
   const row = useRef<HTMLOListElement>(null);
   const router = useRouter();

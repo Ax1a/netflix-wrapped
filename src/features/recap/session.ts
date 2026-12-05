@@ -3,9 +3,11 @@
 import { useSyncExternalStore } from 'react';
 import type { ImportError, ImportSettings, SourceKind, ValidationSummary } from '@/domain/history/types';
 import type { YearStats, YearSummary } from '@/domain/stats/computeYearStats';
+import type { GenreMap } from '@/domain/stats/genres';
 import { buildScenes, type SceneModel } from '@/domain/story/buildScenes';
 import type { PresetId } from '@/rendering/presets';
 import type { ThemeId } from '@/rendering/tokens';
+import type { WrapStyleId } from '@/rendering/wrap';
 import type { Inspection } from '@/workers/protocol';
 
 /**
@@ -24,12 +26,14 @@ export interface Recap {
   validation: ValidationSummary | null;
   years: YearSummary[];
   stats: Record<number, YearStats>;
+  /** Genres per movie title, looked up once per import; null when the lookup could not run. */
+  genres?: GenreMap | null;
   cache: 'none' | 'exact' | 'canonical' | 'remembered';
 }
 
 export type ImportStatus =
   | { status: 'idle' }
-  | { status: 'reading'; requestId: number; fileName: string; source: Source; rows: number }
+  | { status: 'reading'; requestId: number; fileName: string; source: Source; rows: number; genres?: boolean }
   | { status: 'needs-input'; requestId: number; fileName: string; source: Source; inspection: Inspection; error: ImportError | null; busy: boolean }
   | { status: 'ready'; requestId: number; review: boolean }
   | { status: 'cancelled' }
@@ -37,6 +41,8 @@ export type ImportStatus =
 
 export interface PlayerState {
   open: boolean;
+  /** Open the story once the season page is on screen: a fresh import with a single season. */
+  pending: boolean;
   index: number;
   autoplay: boolean;
   sound: boolean;
@@ -49,6 +55,9 @@ export interface StudioState {
   theme: ThemeId | null;
   showTitles: boolean;
   from: 'recap' | 'story';
+  /** The finale card's style and colourway (an index into the style's tints). */
+  wrap: WrapStyleId;
+  tint: number;
 }
 
 export interface SessionState {
@@ -71,7 +80,8 @@ export type Action =
   | { type: 'import/progress'; requestId: number; rows: number }
   | { type: 'import/needs-input'; requestId: number; inspection: Inspection; error?: ImportError | null }
   | { type: 'import/busy'; requestId: number }
-  | { type: 'import/ready'; requestId: number; recap: Recap; review: boolean; storageNote?: string | null }
+  | { type: 'import/genres'; requestId: number }
+  | { type: 'import/ready'; requestId: number; recap: Recap; review: boolean; storageNote?: string | null; play?: boolean }
   | { type: 'import/reviewed' }
   | { type: 'import/failed'; requestId: number; error: ImportError }
   | { type: 'import/cancelled' }
@@ -91,8 +101,8 @@ export type Action =
   | { type: 'clear' };
 
 // The soundtrack plays by default; the player's speaker button mutes it.
-const initialPlayer: PlayerState = { open: false, index: 0, autoplay: false, sound: true, volume: 0.5 };
-const initialStudio: StudioState = { sceneId: null, preset: 'story', theme: null, showTitles: true, from: 'recap' };
+const initialPlayer: PlayerState = { open: false, pending: false, index: 0, autoplay: false, sound: true, volume: 0.5 };
+const initialStudio: StudioState = { sceneId: null, preset: 'story', theme: null, showTitles: true, from: 'recap', wrap: 'keyart', tint: 0 };
 
 export const initialState: SessionState = {
   generation: 0,
@@ -137,6 +147,8 @@ export function reducer(s: SessionState, a: Action): SessionState {
     }
     case 'import/busy':
       return s.import.status === 'needs-input' && s.import.requestId === a.requestId ? { ...s, import: { ...s.import, busy: true, error: null } } : s;
+    case 'import/genres':
+      return s.import.status === 'reading' && s.import.requestId === a.requestId ? { ...s, import: { ...s.import, genres: true } } : s;
     case 'import/ready': {
       if (currentRequest(s) !== a.requestId) return s;
       const year = latestYear(a.recap);
@@ -148,7 +160,7 @@ export function reducer(s: SessionState, a: Action): SessionState {
         year,
         yearConfirmed: a.recap.years.length <= 1,
         storageNote: a.storageNote === undefined ? s.storageNote : a.storageNote,
-        player: { ...s.player, open: false, index: 0, autoplay: false },
+        player: { ...s.player, open: false, pending: a.play === true, index: 0, autoplay: false },
         studio: { ...s.studio, sceneId: null },
       };
     }
@@ -174,10 +186,11 @@ export function reducer(s: SessionState, a: Action): SessionState {
       return { ...s, yearConfirmed: true };
     case 'year/change':
       return { ...s, yearConfirmed: false, player: { ...s.player, open: false } };
+    // Opening the story starts it playing; the player's pause button (or Space) stops it.
     case 'player/open':
-      return { ...s, player: { ...s.player, open: true, index: a.index ?? s.player.index } };
+      return { ...s, player: { ...s.player, open: true, pending: false, index: a.index ?? s.player.index, autoplay: true } };
     case 'player/close':
-      return { ...s, player: { ...s.player, open: false, autoplay: false } };
+      return { ...s, player: { ...s.player, open: false, pending: false, autoplay: false } };
     case 'player/goto':
       return { ...s, player: { ...s.player, index: Math.max(0, a.index) } };
     case 'player/autoplay':
@@ -227,15 +240,14 @@ export function useSession<T>(selector: (s: SessionState) => T): T {
 
 // ─────────────── derived scenes ───────────────
 
-const sceneCache = new WeakMap<YearStats, SceneModel[]>();
+const sceneCache = new WeakMap<YearStats, { genres: GenreMap | null; scenes: SceneModel[] }>();
 
-export function scenesFor(stats: YearStats | null | undefined): SceneModel[] {
+export function scenesFor(stats: YearStats | null | undefined, genres: GenreMap | null = null): SceneModel[] {
   if (!stats) return [];
-  let scenes = sceneCache.get(stats);
-  if (!scenes) {
-    scenes = buildScenes(stats, { currentYear: new Date().getFullYear() });
-    sceneCache.set(stats, scenes);
-  }
+  const hit = sceneCache.get(stats);
+  if (hit && hit.genres === genres) return hit.scenes;
+  const scenes = buildScenes(stats, { currentYear: new Date().getFullYear(), genres });
+  sceneCache.set(stats, { genres, scenes });
   return scenes;
 }
 
@@ -245,5 +257,6 @@ export function selectStats(s: SessionState): YearStats | null {
 
 export function useScenes(): SceneModel[] {
   const stats = useSession(selectStats);
-  return scenesFor(stats);
+  const genres = useSession((s) => s.recap?.genres ?? null);
+  return scenesFor(stats, genres);
 }

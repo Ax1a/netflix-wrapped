@@ -1,6 +1,8 @@
 'use client';
 
 import { useRef } from 'react';
+import { soundtrack } from '@/platform/audio';
+import { store } from '../recap/session';
 import { startImport } from './importer';
 
 /** Opens the native Files picker on phones and the file dialog on desktop. One CSV at a time. */
@@ -8,7 +10,16 @@ export function FilePickButton({ className, children, describedBy }: { className
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button type="button" className={className} onClick={() => input.current?.click()} aria-describedby={describedBy}>
+      <button
+        type="button"
+        className={className}
+        onClick={() => {
+          // Unlock audio inside the click, so a one-season story can open with its soundtrack.
+          if (store.getState().player.sound) soundtrack.unlock();
+          input.current?.click();
+        }}
+        aria-describedby={describedBy}
+      >
         {children}
       </button>
       <input

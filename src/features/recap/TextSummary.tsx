@@ -2,14 +2,17 @@
 
 import { MONTHS, WEEKDAYS, formatLongDate, formatRange } from '@/domain/history/dates';
 import type { YearStats } from '@/domain/stats/computeYearStats';
+import { tallyGenres, type GenreMap } from '@/domain/stats/genres';
+import { percent } from '@/domain/story/buildScenes';
 import { count, fmt, formatPlayback, unitFor } from '@/domain/story/format';
 import styles from './recap.module.css';
 
 /**
  * "View all stats": the same insights as the story, readable without timing, with every tied result.
  */
-export function TextSummary({ stats, partial }: { stats: YearStats; partial: boolean }) {
+export function TextSummary({ stats, partial, genres = null }: { stats: YearStats; partial: boolean; genres?: GenreMap | null }) {
   const unit = unitFor(stats.kind);
+  const tally = genres ? tallyGenres(stats.movies, genres) : null;
   const maxMonth = Math.max(1, ...stats.months);
   const maxDay = Math.max(1, ...stats.weekdays);
   const streak = stats.longestStreak;
@@ -122,6 +125,50 @@ export function TextSummary({ stats, partial }: { stats: YearStats; partial: boo
         </section>
       )}
 
+      {stats.movies.length > 0 && (
+        <section aria-labelledby="sum-movies">
+          <h3 id="sum-movies">Most-played movies</h3>
+          <ol className={styles.ranked}>
+            {stats.movies.slice(0, 20).map((m) => (
+              <li key={m.title}>
+                <span className={styles.rank}>{m.rank}</span>
+                <span className={styles.rankTitle}>{m.title}</span>
+                <span className="muted">
+                  {count(m.entries, unit.one, unit.many)} · {count(m.days, 'day', 'days')}
+                </span>
+              </li>
+            ))}
+          </ol>
+          {stats.movies.length > 20 && <p className="muted">and {count(stats.movies.length - 20, 'more movie', 'more movies')}.</p>}
+        </section>
+      )}
+
+      {tally && tally.genres.length > 0 && (
+        <section aria-labelledby="sum-genres">
+          <h3 id="sum-genres">Movie genres</h3>
+          <table className={styles.table}>
+            <caption className="visually-hidden">{`Share of movie ${unit.many} by genre`}</caption>
+            <tbody>
+              {tally.genres.map((g) => (
+                <tr key={g.genre} data-lead={g.rank === 1 || undefined}>
+                  <th scope="row">
+                    {g.genre} <span className="muted">{count(g.movies, 'movie', 'movies')}</span>
+                  </th>
+                  <td>{percent(g.entries / tally.matchedEntries)}</td>
+                  <td aria-hidden="true">
+                    <span className={styles.bar} style={{ width: `${(g.entries / tally.matchedEntries) * 100}%` }} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted">
+            Genres from TMDB for {fmt(tally.matchedMovies)} of {count(tally.totalMovies, 'movie', 'movies')}, as a share of their {unit.many}. A movie with several genres
+            counts for each.
+          </p>
+        </section>
+      )}
+
       <section aria-labelledby="sum-returns">
         <h3 id="sum-returns">Titles logged on more than one day</h3>
         {stats.returningTitles.length === 0 ? (
@@ -201,6 +248,11 @@ export function HowWeCounted({ detailed }: { detailed: boolean }) {
         <li>Repeated rows count toward entries, but the same title on the same date counts once toward the days it came back. A repeated row does not prove a rewatch.</li>
         <li>Series are recognized only from explicit markers such as “Season 2”, “Part 1” or “Limited Series”. A colon alone is not enough.</li>
         <li>Most watched groups a recognized series’ episodes under the series and ranks shows and movies by {detailed ? 'sessions' : 'entries'}; anything else counts as its own title.</li>
+        <li>Movies are titles with no series markers, so a special or a one-off episode can be counted with them.</li>
+        <li>
+          Your genre weighs each movie by its {detailed ? 'sessions' : 'entries'}, using genres TMDB lists for the movie’s exact title. A movie with several genres counts for
+          each, so the shares can add up to more than 100%.
+        </li>
         <li>Ties share a rank (1, 1, 3) and are listed alphabetically.</li>
         {detailed && (
           <>

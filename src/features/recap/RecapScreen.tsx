@@ -25,6 +25,13 @@ export function RecapScreen() {
   const hydrated = useSession((s) => s.hydrated);
   const recap = useSession((s) => s.recap);
   const yearConfirmed = useSession((s) => s.yearConfirmed);
+  const pending = useSession((s) => s.player.pending);
+  const reviewing = useSession((s) => s.import.status === 'ready' && s.import.review);
+
+  // A fresh one-season import lands here and plays its story at once, after any review of skipped rows.
+  useEffect(() => {
+    if (pending && recap && yearConfirmed && !reviewing) dispatch({ type: 'player/open', index: 0 });
+  }, [pending, recap, yearConfirmed, reviewing]);
 
   let body: React.ReactNode;
   if (!hydrated) body = <p className={`page ${styles.loading}`}>Opening your recap…</p>;
@@ -62,12 +69,16 @@ function EmptyRecap() {
   );
 }
 
+/** Picking a season starts its story at once; closing the story leaves the viewer on that season's page. */
 function YearChooser() {
   const recap = useSession((s) => s.recap)!;
-  const year = useSession((s) => s.year);
   const unit = unitFor(recap.kind);
   const current = new Date().getFullYear();
-  const selected = recap.years.find((y) => y.year === year) ?? recap.years[0]!;
+  const play = (year: number) => {
+    dispatch({ type: 'year/select', year });
+    dispatch({ type: 'year/confirm' });
+    openStory(0);
+  };
   return (
     <section className={`page ${styles.chooser}`} aria-labelledby="year-title">
       <p className={styles.kicker}>
@@ -77,32 +88,34 @@ function YearChooser() {
       <h1 id="year-title" className={styles.h1}>
         Choose a season
       </h1>
-      <p className="muted">
-        Selected: Season {selected.year} · recorded {formatRange(selected.first, selected.last)}
-        {selected.year >= current ? ' · still airing' : ''}
-      </p>
-      <fieldset className={styles.years}>
-        <legend className="visually-hidden">Years with viewing history</legend>
+      <p className="muted">Pick a year and its story starts playing.</p>
+      <ul className={styles.years} role="list">
         {recap.years.map((y) => (
-          <label key={y.year} className={styles.yearOption}>
-            <input type="radio" name="year" checked={y.year === selected.year} onChange={() => dispatch({ type: 'year/select', year: y.year })} />
-            <span className={styles.yearSeason}>Season</span>
-            <span className={styles.yearNum}>{y.year}</span>
-            <span className={styles.yearMeta}>
-              <strong>{y.year >= current ? 'Still airing' : count(y.count, unit.one, unit.many)}</strong>
-              <span>
-                {y.year >= current ? `${count(y.count, unit.one, unit.many)} · ` : ''}
-                {formatRange(y.first, y.last, true)}
+          <li key={y.year}>
+            <button
+              type="button"
+              className={styles.yearOption}
+              aria-label={`Play season ${y.year}${y.year >= current ? ', still airing' : ''}: ${count(y.count, unit.one, unit.many)}, ${formatRange(y.first, y.last, true)}`}
+              onClick={() => play(y.year)}
+            >
+              <span className={styles.yearSeason}>Season</span>
+              <span className={styles.yearNum}>{y.year}</span>
+              <span className={styles.yearMeta}>
+                <strong>{y.year >= current ? 'Still airing' : count(y.count, unit.one, unit.many)}</strong>
+                <span>
+                  {y.year >= current ? `${count(y.count, unit.one, unit.many)} · ` : ''}
+                  {formatRange(y.first, y.last, true)}
+                </span>
               </span>
-            </span>
-          </label>
+              <span className={styles.yearPlay} aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M8 5v14l11-7z" fill="currentColor" />
+                </svg>
+              </span>
+            </button>
+          </li>
         ))}
-      </fieldset>
-      <div className={styles.row}>
-        <button type="button" className="btn btn-primary" onClick={() => dispatch({ type: 'year/confirm' })}>
-          Watch season {selected.year}
-        </button>
-      </div>
+      </ul>
     </section>
   );
 }
@@ -232,7 +245,7 @@ function RecapHome() {
         <h2 id="summary-title" ref={summaryHeading} tabIndex={-1} className={styles.h2}>
           All stats for {stats.year}
         </h2>
-        <TextSummary stats={stats} partial={partial} />
+        <TextSummary stats={stats} partial={partial} genres={recap.genres ?? null} />
         <HowWeCounted detailed={stats.kind === 'detailed'} />
       </section>
 
