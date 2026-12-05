@@ -137,13 +137,103 @@
   padding: 0;
 }
 
-.select {
-  width: 100%;
-  min-height: 48px;
+/* Every page that can be saved, as a row of small cards: the finale first, then the episodes. */
+.pagesField {
+  border: 0;
+  margin: 0 0 clamp(16px, 3vw, 24px);
+  padding: 0;
+  /* A fieldset is as wide as its content by default, which would push the row past the page. */
+  min-inline-size: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.pages {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: clamp(84px, 22vw, 112px);
+  gap: clamp(10px, 1.6vw, 14px);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  padding: 6px 6px 12px;
+  margin: 0 -6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
+.page {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  scroll-snap-align: start;
+  cursor: pointer;
+}
+
+.page input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.pageThumb {
+  display: block;
   border-radius: 6px;
-  border: 2px solid var(--line-strong);
-  background: #222;
-  padding: 0 12px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+  transition:
+    box-shadow 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+.pageCanvas {
+  display: block;
+}
+
+.page:hover .pageThumb {
+  transform: translateY(-2px);
+}
+
+.page:has(input:checked) .pageThumb {
+  box-shadow: 0 0 0 3px var(--red);
+}
+
+.page:has(input:focus-visible) .pageThumb {
+  outline: 2px solid var(--white);
+  outline-offset: 5px;
+}
+
+.pageName {
+  display: grid;
+  gap: 2px;
+  font-weight: 700;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  color: var(--grey);
+}
+
+.pageName small {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+}
+
+.page:has(input:checked) .pageName {
+  color: var(--white);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pageThumb {
+    transition: none;
+  }
+
+  .page:hover .pageThumb {
+    transform: none;
+  }
 }
 
 .sizes {

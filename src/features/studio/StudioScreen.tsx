@@ -57,7 +57,11 @@ export function StudioScreen() {
   const preset = PRESETS[studio.preset];
   const hideTitles = !studio.showTitles;
   const finale = scene?.family === 'poster';
-  const wrap = useMemo<WrapChoice | undefined>(() => (finale ? { style: studio.wrap, tint: studio.tint } : undefined), [finale, studio.wrap, studio.tint]);
+  const finaleWrap = useMemo<WrapChoice>(() => ({ style: studio.wrap, tint: studio.tint }), [studio.wrap, studio.tint]);
+  const wrap = finale ? finaleWrap : undefined;
+  // The finale leads, as the card most people share; every other episode follows in story order.
+  const pages = useMemo(() => [...scenes.filter((s) => s.family === 'poster'), ...scenes.filter((s) => s.family !== 'poster')], [scenes]);
+  const strip = useRef<HTMLDivElement>(null);
   const look = finale ? `${studio.wrap}:${studio.tint}` : themeId;
   const key = scene && recap ? [recap.id, year, scene.id, studio.preset, look, hideTitles ? 'hidden' : 'titles', LAYOUT_VERSION].join('|') : '';
 
@@ -99,6 +103,19 @@ export function StudioScreen() {
       live = false;
     };
   }, [key, scene, recap, studio.preset, theme, hideTitles, attempt, wrap]);
+
+  // Keep the chosen page in view, for example episode 9 when the studio opens from it.
+  const sceneId = scene?.id;
+  useEffect(() => {
+    const row = strip.current;
+    const tile = row?.querySelector<HTMLElement>(`[data-page="${sceneId}"]`);
+    if (!row || !tile) return;
+    // The row is the tiles' offset parent, so offsetLeft is the tile's place along the row.
+    const left = tile.offsetLeft;
+    if (left < row.scrollLeft || left + tile.offsetWidth > row.scrollLeft + row.clientWidth) {
+      row.scrollTo({ left: left - (row.clientWidth - tile.offsetWidth) / 2 });
+    }
+  }, [sceneId, hydrated, pages.length]);
 
   // Release the last object URL when leaving the studio.
   useEffect(
@@ -194,6 +211,40 @@ export function StudioScreen() {
           <h1 className={styles.h1}>Make a post</h1>
         </div>
 
+        <fieldset className={styles.pagesField}>
+          <legend className={styles.label}>Pick a page</legend>
+          <div ref={strip} className={styles.pages}>
+            {pages.map((s) => {
+              const n = scenes.indexOf(s) + 1;
+              return (
+                <label key={s.id} className={styles.page} data-page={s.id}>
+                  <input
+                    type="radio"
+                    name={`${ids}-page`}
+                    checked={s.id === scene.id}
+                    aria-label={`Episode ${n}: ${s.chapter}${s.family === 'poster' ? ', the year poster' : ''}`}
+                    onChange={() => dispatch({ type: 'studio/set', patch: { sceneId: s.id, theme: storyTheme(s) } })}
+                  />
+                  <span className={styles.pageThumb} aria-hidden="true">
+                    <SceneCanvas
+                      scene={s}
+                      preset="story"
+                      theme={THEMES[storyTheme(s)]}
+                      hideTitles={hideTitles}
+                      wrap={s.family === 'poster' ? finaleWrap : undefined}
+                      className={styles.pageCanvas}
+                    />
+                  </span>
+                  <span className={styles.pageName} aria-hidden="true">
+                    <small>{`E${n}`}</small>
+                    {s.chapter}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
         <div className={styles.layout}>
           <figure className={`grain ${styles.stagePaper}`} data-preset={studio.preset} style={{ '--mood': finale ? '#0B0B0B' : theme.bg } as React.CSSProperties}>
             <div className={styles.previewWrap} style={{ aspectRatio: `${preset.width} / ${preset.height}` }}>
@@ -208,27 +259,6 @@ export function StudioScreen() {
           </figure>
 
           <div className={styles.controls}>
-            <div className={styles.field}>
-              <label htmlFor={`${ids}-chapter`} className={styles.label}>
-                Episode
-              </label>
-              <select
-                id={`${ids}-chapter`}
-                className={styles.select}
-                value={scene.id}
-                onChange={(e) => {
-                  const next = scenes.find((s) => s.id === e.target.value);
-                  dispatch({ type: 'studio/set', patch: { sceneId: e.target.value, theme: studio.theme ?? (next ? storyTheme(next) : null) } });
-                }}
-              >
-                {scenes.map((s, i) => (
-                  <option key={s.id} value={s.id}>
-                    {`E${i + 1} · ${s.chapter}${s.id === 'poster' ? ' (year poster)' : ''}`}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             <fieldset className={styles.field}>
               <legend className={styles.label}>Size</legend>
               <div className={styles.sizes}>
