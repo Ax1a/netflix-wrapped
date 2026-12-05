@@ -1,105 +1,147 @@
-import { MONTHS, WEEKDAYS } from '@/domain/history/dates';
+import { MONTHS, WEEKDAYS, dayNumber } from '@/domain/history/dates';
 import type { SceneOf } from '@/domain/story/buildScenes';
-import { fmt } from '@/domain/story/format';
-import type { Drawing } from './drawing';
+import { count, fmt } from '@/domain/story/format';
+import type { DrawOp, Drawing, OpBase } from './drawing';
 import { withAlpha } from './painter';
-import { Pen, inkOn } from './pen';
-import { PRESETS, type PresetId } from './presets';
-import type { Measure } from './text';
-import { CAP, SLIDE, cssFont } from './tokens';
+import { PRESETS, TEXT_FLOOR, type PresetId } from './presets';
+import { ellipsize, fitOneLine, fitText, type Fitted, type Measure } from './text';
+import { CAP, THEMES, cssFont, type FontFamily, type Theme, type ThemeId } from './tokens';
 
 /**
- * The finale cards: the year on one shareable image, in four styles. Bento stacks bright tiles,
- * Headline leads with one giant number, Poster sets everything on one colour with ruled rows, and
- * Glass lays frosted tiles over a dark grid. Each style has a few colourways.
+ * The finale cards: the season on one shareable image, in four styles that each borrow a piece of
+ * film and TV. Key art is the season's poster (drawn by layout.ts, with the episode slate), Ticket
+ * is a cinema ticket with the year as its barcode, TV guide is a newsprint listings page and End
+ * credits rolls the year as a cast list. Each style plays in a few of the story's palettes.
  */
 
-export type WrapStyleId = 'bento' | 'headline' | 'poster' | 'glass';
+export type WrapStyleId = 'keyart' | 'ticket' | 'listings' | 'credits';
 
 export interface WrapTint {
-  id: string;
+  id: ThemeId;
   label: string;
-  /** What the colour picker shows. */
+  /** What the colour picker shows: the palette's background, lead and accent. */
   swatch: string;
-  /** Bento: five tile colours. Headline and Glass: the accent. Poster: the card colour. */
-  colors: string[];
-  /** Glass only: the card colour and the light behind the tiles. */
-  bg?: string;
-  glow?: string;
 }
 
 export interface WrapChoice {
   style: WrapStyleId;
+  /** An index into the style's tints. */
   tint: number;
 }
 
-const one = (id: string, label: string, color: string): WrapTint => ({ id, label, swatch: color, colors: [color] });
-
-export const WRAP_STYLES: Record<WrapStyleId, { label: string; tints: WrapTint[] }> = {
-  bento: {
-    label: 'Bento',
-    tints: [
-      { id: 'bright', label: 'Bright', swatch: SLIDE.lime, colors: [SLIDE.lime, SLIDE.pink, SLIDE.lilac, SLIDE.orange, SLIDE.blue] },
-      { id: 'signature', label: 'Signature red', swatch: SLIDE.red, colors: [SLIDE.red, SLIDE.cream, SLIDE.pink, SLIDE.amber, SLIDE.lilac] },
-      { id: 'mint', label: 'Mint', swatch: SLIDE.green, colors: [SLIDE.green, SLIDE.lime, SLIDE.lilac, SLIDE.pink, SLIDE.blue] },
-      { id: 'cobalt', label: 'Cobalt', swatch: SLIDE.blue, colors: [SLIDE.blue, SLIDE.lilac, SLIDE.lime, SLIDE.pink, SLIDE.orange] },
-      { id: 'candy', label: 'Candy', swatch: SLIDE.pink, colors: [SLIDE.pink, SLIDE.lime, SLIDE.orange, SLIDE.lilac, SLIDE.blue] },
-    ],
-  },
-  headline: {
-    label: 'Headline',
-    tints: [one('lime', 'Lime', SLIDE.lime), one('red', 'Signature red', SLIDE.red), one('green', 'Green', SLIDE.green), one('pink', 'Pink', SLIDE.pink), one('lilac', 'Lilac', SLIDE.lilac)],
-  },
-  poster: {
-    label: 'Poster',
-    tints: [
-      one('green', 'Green', SLIDE.green),
-      one('lime', 'Lime', SLIDE.lime),
-      one('red', 'Signature red', SLIDE.red),
-      one('pink', 'Pink', SLIDE.pink),
-      one('lilac', 'Lilac', SLIDE.lilac),
-      one('orange', 'Orange', SLIDE.orange),
-    ],
-  },
-  glass: {
-    label: 'Glass',
-    tints: [
-      { id: 'night', label: 'Night', swatch: '#1B1E24', colors: [SLIDE.green], bg: '#0D0E11', glow: '#0F3A20' },
-      { id: 'navy', label: 'Navy', swatch: '#18214F', colors: ['#7C9CFF'], bg: '#0A0F2C', glow: '#1A2A7A' },
-      { id: 'plum', label: 'Plum', swatch: '#2E1B4D', colors: [SLIDE.lilac], bg: '#140D24', glow: '#3B2170' },
-      { id: 'ember', label: 'Ember', swatch: '#40100F', colors: [SLIDE.red], bg: '#130909', glow: '#5A0A0E' },
-    ],
-  },
+const tint = (id: ThemeId): WrapTint => {
+  const th = THEMES[id];
+  return { id, label: th.label, swatch: `linear-gradient(135deg, ${th.bg} 0 46%, ${th.lead} 46% 74%, ${th.accent} 74% 100%)` };
 };
 
-export const WRAP_ORDER: WrapStyleId[] = ['bento', 'headline', 'poster', 'glass'];
+export const WRAP_STYLES: Record<WrapStyleId, { label: string; tints: WrapTint[] }> = {
+  keyart: { label: 'Key art', tints: (['primetime', 'signature', 'redcarpet', 'latenight', 'listings', 'matinee'] as const).map(tint) },
+  ticket: { label: 'Ticket', tints: (['primetime', 'redcarpet', 'latenight', 'matinee', 'listings'] as const).map(tint) },
+  listings: { label: 'TV guide', tints: (['listings', 'matinee', 'primetime'] as const).map(tint) },
+  credits: { label: 'End credits', tints: (['primetime', 'signature', 'latenight', 'redcarpet'] as const).map(tint) },
+};
 
-export const DEFAULT_WRAP: WrapChoice = { style: 'bento', tint: 0 };
+export const WRAP_ORDER: WrapStyleId[] = ['keyart', 'ticket', 'listings', 'credits'];
 
-export function wrapTint(choice: WrapChoice): WrapTint {
+export const DEFAULT_WRAP: WrapChoice = { style: 'keyart', tint: 0 };
+
+/** The palette a finale choice plays in. */
+export function wrapTheme(choice: WrapChoice): Theme {
   const tints = WRAP_STYLES[choice.style].tints;
-  return tints[Math.max(0, Math.min(tints.length - 1, choice.tint))]!;
+  return THEMES[tints[Math.max(0, Math.min(tints.length - 1, choice.tint))]!.id];
 }
 
 export interface WrapInput {
   scene: SceneOf<'poster'>;
-  choice: WrapChoice;
+  /** Key art is laid out with the episode cards, in layout.ts. */
+  style: Exclude<WrapStyleId, 'keyart'>;
+  theme: Theme;
   preset: PresetId;
   measure: Measure;
   hideTitles: boolean;
 }
 
-interface Card {
-  p: Pen;
-  s: SceneOf<'poster'>;
-  tint: WrapTint;
-  W: number;
-  H: number;
-  M: number;
-  /** Scale for the shorter feed sizes. */
-  k: number;
-  hide: boolean;
+// ───────────────────────────── drawing helpers ─────────────────────────────
+
+type Align = 'left' | 'center' | 'right';
+type Extra = OpBase & { angle?: number };
+
+/** Space below the baseline that a line of each face needs, as a fraction of size. */
+const DESC: Record<FontFamily, number> = { brand: 0.05, serif: 0.26, italic: 0.26, text: 0.27, mono: 0.24 };
+
+function onColor(hex: string): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const lin = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * lin[0]! + 0.7152 * lin[1]! + 0.0722 * lin[2]! > 0.179 ? '#141414' : '#FFFFFF';
 }
+
+class Ink {
+  ops: DrawOp[] = [];
+  constructor(
+    readonly m: Measure,
+    /** Scale for the shorter feed sizes. */
+    readonly k: number,
+  ) {}
+
+  S(n: number) {
+    return Math.round(n * this.k);
+  }
+
+  push(op: DrawOp) {
+    this.ops.push(op);
+  }
+
+  text(text: string, x: number, y: number, font: string, fill: string, align: Align = 'left', extra: Extra = {}) {
+    this.push({ op: 'text', x, y, text, font, fill, align, ...extra });
+  }
+
+  /** One line, ellipsized to `width`, cap top at `top`. Returns the bottom edge. */
+  line(text: string, x: number, top: number, family: FontFamily, weight: number, size: number, width: number, fill: string, align: Align = 'left'): number {
+    const s = Math.max(TEXT_FLOOR, size);
+    const font = cssFont(family, weight, s);
+    this.text(ellipsize(this.m, text, font, width), x, top + s * CAP[family], font, fill, align);
+    return top + s * (CAP[family] + DESC[family]);
+  }
+
+  /** The largest single line that fits `width`, up to `max`. */
+  fitLine(text: string, family: FontFamily, weight: number, max: number, width: number) {
+    return fitOneLine(this.m, text, family, weight, Math.max(TEXT_FLOOR, max), width, TEXT_FLOOR);
+  }
+
+  fit(text: string, family: FontFamily, weight: number, max: number, width: number, lines: number, min = 40): Fitted {
+    const top = Math.max(TEXT_FLOOR, max);
+    return fitText(this.m, text, { family, weight, maxSize: top, minSize: Math.max(TEXT_FLOOR, Math.min(min, top)), maxWidth: width, maxLines: lines, lineHeight: 1.06 });
+  }
+
+  /** Height of fitted lines in a face, cap top to the last descender. */
+  height(f: Fitted, family: FontFamily) {
+    return (f.lines.length - 1) * f.lineHeight + f.size * (CAP[family] + DESC[family]);
+  }
+
+  lines(f: Fitted, family: FontFamily, x: number, top: number, fill: string, align: Align = 'left') {
+    f.lines.forEach((l, i) => this.text(l, x, top + i * f.lineHeight + f.size * CAP[family], f.font, fill, align));
+  }
+
+  mono(text: string, x: number, baseline: number, fill: string, align: Align = 'left', width = Infinity) {
+    const font = cssFont('mono', 700, 36);
+    this.text(width < Infinity ? ellipsize(this.m, text, font, width) : text, x, baseline, font, fill, align);
+  }
+
+  monoWidth(text: string) {
+    return this.m(text, cssFont('mono', 700, 36));
+  }
+
+  /** Dots between a listing's name and its value. */
+  leader(x1: number, x2: number, y: number, color: string) {
+    if (x2 - x1 < 30) return;
+    this.push({ op: 'line', x1, y1: y, x2, y2: y, stroke: color, width: Math.max(4, this.S(6)), dash: [0.01, Math.max(12, this.S(16))] });
+  }
+}
+
+const MONO_H = 36 * (CAP.mono + DESC.mono);
 
 /** A piece of a card's vertical stack. Pieces with a `drop` rank leave first, highest first, when space is short. */
 interface Block {
@@ -108,8 +150,8 @@ interface Block {
   draw: (y: number) => void;
 }
 
-/** Lays blocks out from `top`, dropping optional ones until they fit, then spreading spare room into the gaps. */
-function stack(blocks: Block[], top: number, bottom: number, gap: number) {
+/** Lays blocks out between `top` and `bottom`, dropping optional ones until they fit, then spreading spare room into the gaps. */
+function stack(blocks: Block[], top: number, bottom: number, gap: number, maxGap = gap * 1.8) {
   let list = blocks.filter((b) => b.h > 0);
   const total = (g: number) => list.reduce((a, b) => a + b.h, 0) + g * (list.length - 1);
   while (total(gap) > bottom - top && list.some((b) => b.drop)) {
@@ -117,7 +159,7 @@ function stack(blocks: Block[], top: number, bottom: number, gap: number) {
     list = list.filter((b) => b !== worst);
   }
   const spare = bottom - top - total(gap);
-  const g = list.length > 1 ? gap + Math.max(0, Math.min(spare / (list.length - 1), gap * 1.6)) : gap;
+  const g = list.length > 1 ? gap + Math.max(0, Math.min(spare / (list.length - 1), maxGap - gap)) : gap;
   let y = top + Math.max(0, (bottom - top - total(g)) / 2);
   for (const b of list) {
     b.draw(y);
@@ -125,457 +167,352 @@ function stack(blocks: Block[], top: number, bottom: number, gap: number) {
   }
 }
 
-// ───────────────────────────── shared facts ─────────────────────────────
-
-function facts(c: Card) {
-  const { s, hide } = c;
+/** The facts every style draws from, worded once. */
+function facts(s: SceneOf<'poster'>, hide: boolean) {
   const month = s.monthLeaders.length ? `${MONTHS[s.monthLeaders[0]!]}${s.monthLeaders.length > 1 ? ' +' : ''}` : '—';
-  const dayIndex = s.weekdayLeaders[0];
-  const day = dayIndex === undefined ? '—' : `${WEEKDAYS[dayIndex]}${s.weekdayLeaders.length > 1 ? ' +' : ''}`;
-  const dayShort = dayIndex === undefined ? '—' : WEEKDAYS[dayIndex]!.slice(0, 3);
-  const days = dayIndex === undefined ? '—' : `${WEEKDAYS[dayIndex]}s`;
-  const name = (i: number) => {
-    const row = s.top[i];
-    if (!row) return '—';
-    return hide ? (row.kind === 'series' ? `Series #${i + 1}` : `Title #${i + 1}`) : row.title;
-  };
-  const unitCaps = s.unit.many.toUpperCase();
-  return { month, day, dayShort, days, name, unitCaps };
+  const d = s.weekdayLeaders[0];
+  const day = d === undefined ? '—' : `${WEEKDAYS[d]}${s.weekdayLeaders.length > 1 ? ' +' : ''}`;
+  const names = hide ? [] : s.top.map((r) => r.title);
+  const year = `${s.year}${s.partial ? ' · so far' : ''}`;
+  return { month, day, names, year, streak: s.streak ? count(s.streak, 'day', 'days') : null };
 }
 
-/** A rounded label: Figtree on a solid pill. Returns its width. */
-function pill(p: Pen, x: number, top: number, text: string, fill: string, ink: string, size: number, maxWidth: number): number {
-  const font = cssFont('text', 800, size);
-  const padX = size * 0.62;
-  const h = size * 1.55;
-  const w = Math.min(maxWidth, p.m(text, font) + padX * 2);
-  p.push({ op: 'rect', x, y: top, w, h, radius: h / 2, fill });
-  p.line(text, x + padX, top + (h - size * CAP.text) / 2, 800, size, w - padX * 2, ink);
-  return w;
-}
+// ───────────────────────────── ticket ─────────────────────────────
 
-/** The red play tile that stands in for an avatar. */
-function badge(p: Pen, x: number, y: number, size: number, tile: string, mark: string, round = false) {
-  p.push({ op: 'rect', x, y, w: size, h: size, radius: round ? size / 2 : size * 0.2, fill: tile });
-  p.push({ op: 'play', cx: x + size * 0.53, cy: y + size / 2, r: size * 0.26, fill: mark });
-}
+/** A cinema ticket for the season: admit one, the year's numbers as its fields and the active days as its barcode. */
+function ticket(p: Ink, s: SceneOf<'poster'>, th: Theme, W: number, H: number, hide: boolean) {
+  const f = facts(s, hide);
+  const M = p.S(72);
+  const x = M;
+  const w = W - M * 2;
+  const top = M;
+  const bottom = H - M;
+  const paper = th.lead;
+  const ink = onColor(paper);
+  const soft = withAlpha(ink, 0.72);
+  const rule = withAlpha(ink, 0.3);
+  const P = p.S(56);
+  const iw = w - P * 2;
+  const ix = x + P;
 
-function footer(c: Card, ink: string, soft: string) {
-  const { p, W, H, M, s } = c;
-  const base = H - M - 6;
-  const sq = 30;
-  p.push({ op: 'rect', x: M, y: base - sq + 2, w: sq, h: sq, radius: 7, fill: ink });
-  p.mono('wrapflix.pages.dev', M + sq + 18, base, ink, 'left', {}, 38);
-  p.mono(`SEASON ${s.year}${s.partial ? ' · SO FAR' : ''}`, W - M, base, soft, 'right', {}, 36);
-}
+  p.push({ op: 'rect', x, y: top, w, h: bottom - top, radius: p.S(34), fill: paper });
 
-const FOOTER_H = 96;
+  // The stub, torn off along a perforation with a notch cut from each edge.
+  const stubH = Math.max(210, p.S(300));
+  const perf = bottom - stubH;
+  const notch = p.S(34);
+  p.push({ op: 'circle', cx: x, cy: perf, r: notch, fill: th.bg });
+  p.push({ op: 'circle', cx: x + w, cy: perf, r: notch, fill: th.bg });
+  p.push({ op: 'line', x1: x + notch + p.S(18), y1: perf, x2: x + w - notch - p.S(18), y2: perf, stroke: withAlpha(ink, 0.45), width: 4, dash: [16, 14], cap: 'butt' });
 
-// ───────────────────────────── bento ─────────────────────────────
-
-function bento(c: Card) {
-  const { p, s, k, M, W, H, tint } = c;
-  const f = facts(c);
-  const [c0, c1, c2, c3, c4] = tint.colors as [string, string, string, string, string];
-  const iw = W - M * 2;
-  const g = Math.round(24 * k);
-  const pad = Math.round(34 * k);
-  const label = (text: string, x: number, y: number, fill: string) => p.mono(text, x + pad, y + pad + 36 * CAP.mono, fill, 'left', {}, 36);
-  const tile = (x: number, y: number, w: number, h: number, fill: string) => p.push({ op: 'rect', x, y, w, h, radius: Math.round(44 * k), fill });
+  // Stub: the year as a barcode, one bar per day, inked on days something was on.
+  const days = dayNumber(`${s.year}-12-31`) - dayNumber(`${s.year}-01-01`) + 1;
+  const first = dayNumber(`${s.year}-01-01`);
+  const barTop = perf + Math.round(stubH * 0.2);
+  const barH = Math.round(stubH * 0.4);
+  const step = iw / days;
+  const bw = Math.max(2, step * 0.72);
+  for (const date of s.activeDates) {
+    const i = dayNumber(date) - first;
+    if (i >= 0 && i < days) p.push({ op: 'rect', x: ix + i * step, y: barTop, w: bw, h: barH, fill: ink });
+  }
+  p.push({ op: 'rect', x: ix, y: barTop + barH - 3, w: iw, h: 3, fill: rule });
+  const stubBase = barTop + barH + p.S(30) + 36 * CAP.mono;
+  p.mono(`${fmt(s.activeDays)} DAYS ON AIR`, ix, stubBase, ink);
+  p.mono('wrapflix.pages.dev', ix + iw, stubBase, soft, 'right');
 
   const blocks: Block[] = [];
-  const hh = Math.round(250 * k);
+  const headH = MONO_H + p.S(26);
   blocks.push({
-    h: hh,
+    h: headH,
     draw: (y) => {
-      badge(p, M, y, hh, SLIDE.red, SLIDE.white);
-      const tx = M + hh + Math.round(36 * k);
-      const tw = W - M - tx;
-      const title = p.big(`My ${s.year}`, tx, y + hh * 0.12, 160 * k, tw, SLIDE.white);
-      const row = title.base + Math.round(40 * k);
-      const ps = Math.max(36, 42 * k);
-      const tag = s.partial ? 'SO FAR' : 'WRAPPED';
-      p.mono(tag, tx, row + (ps * 1.55) / 2 + (38 * CAP.mono) / 2, 'rgba(255,255,255,0.8)', 'left', {}, 38);
-      const mw = p.monoWidth(tag, 38);
-      pill(p, tx + mw + 26 * k, row, s.viewer.label, SLIDE.cream, SLIDE.ink, ps, tw - mw - 26 * k);
+      p.mono('ADMIT ONE', ix, y + 36 * CAP.mono, ink);
+      p.mono(`No. ${String(s.entries).padStart(6, '0')}`, ix + iw, y + 36 * CAP.mono, soft, 'right');
+      p.push({ op: 'rect', x: ix, y: y + headH - 3, w: iw, h: 3, fill: rule });
     },
   });
 
-  const r1 = Math.round(440 * k);
+  const title = `My ${s.year}`;
+  const tf = p.fitLine(title.toUpperCase(), 'brand', 400, p.S(330), iw);
+  const titleH = MONO_H + p.S(18) + tf.size * CAP.brand + p.S(24) + MONO_H;
   blocks.push({
-    h: r1,
+    h: titleH,
     draw: (y) => {
-      const wA = Math.round((iw - g) * 0.58);
-      const wB = iw - g - wA;
-      // Entries, with the year as a little bar chart.
-      tile(M, y, wA, r1, c0);
-      const inkA = inkOn(c0);
-      label(f.unitCaps, M, y, inkA);
-      p.big(fmt(s.entries), M + pad - 4, y + pad + 70 * k, 230 * k, wA - pad * 2, inkA);
-      const chartH = Math.round(118 * k);
-      const cw = (wA - pad * 2) / 12;
-      const max = Math.max(1, ...s.months);
-      const peak = s.monthLeaders[0];
-      s.months.forEach((v, i) => {
-        const bx = M + pad + i * cw + cw * 0.14;
-        const bw = cw * 0.72;
-        const base = y + r1 - pad;
-        if (v === 0) p.push({ op: 'rect', x: bx, y: base - 8 * k, w: bw, h: 8 * k, radius: 4 * k, fill: withAlpha(inkA, 0.3) });
-        else {
-          const bh = Math.max(12 * k, chartH * (v / max));
-          p.push({ op: 'rect', x: bx, y: base - bh, w: bw, h: bh, radius: 6 * k, fill: i === peak ? inkA : withAlpha(inkA, 0.32) });
-        }
-      });
-      // The streak, with a block per day (up to a week); or the title count.
-      const bx = M + wA + g;
-      tile(bx, y, wB, r1, c1);
-      const inkB = inkOn(c1);
-      label(s.streak ? 'STREAK' : 'TITLES', bx, y, inkB);
-      const n = p.big(fmt(s.streak || s.distinctTitles), bx + pad - 4, y + pad + 70 * k, 220 * k, wB - pad * 2, inkB);
-      p.line(s.streak ? 'days in a row' : 'different titles', bx + pad, n.base + 26 * k, 800, 46 * k, wB - pad * 2, inkB);
-      if (s.streak) {
-        const shown = Math.min(7, s.streak);
-        const bs = Math.min(52 * k, (wB - pad * 2 - (shown - 1) * 10 * k) / shown);
-        for (let i = 0; i < shown; i++) p.push({ op: 'rect', x: bx + pad + i * (bs + 10 * k), y: y + r1 - pad - bs, w: bs, h: bs, radius: bs * 0.24, fill: inkB });
-      }
+      p.mono('WRAPFLIX PRESENTS', ix, y + 36 * CAP.mono, soft);
+      const base = y + MONO_H + p.S(18) + tf.size * CAP.brand;
+      p.text(title.toUpperCase(), ix - p.S(4), base, tf.font, ink);
+      p.mono(`SEASON ${f.year.toUpperCase()}`, ix, base + p.S(24) + 36 * CAP.mono, soft);
     },
   });
 
-  const r2 = Math.round(300 * k);
-  blocks.push({
-    h: r2,
-    draw: (y) => {
-      const w = (iw - g * 2) / 3;
-      const cells: [string, string, string, number][] = [
-        ['PEAK MONTH', f.month, c2, 70],
-        ['GO-TO DAY', f.dayShort, c3, 150],
-        ['ACTIVE DAYS', fmt(s.activeDays), c4, 150],
-      ];
-      cells.forEach(([lab, value, fill, size], i) => {
-        const x = M + i * (w + g);
-        tile(x, y, w, r2, fill);
-        const ink = inkOn(fill);
-        label(lab, x, y, ink);
-        const v = p.big(value, x + pad - 2, y, size * k, w - pad * 2, ink);
-        // Re-place the value at the tile's foot now that its size is known.
-        const last = p.ops[p.ops.length - 1];
-        if (last && last.op === 'text') last.y = y + r2 - pad - v.size * 0.05;
-        if (i === 2) p.sparkle(x + w - pad - 30 * k, y + r2 * 0.45, 30 * k, ink === '#111111' ? SLIDE.ink : SLIDE.white);
-      });
-    },
-  });
+  const lf = p.fit(s.viewer.line, 'italic', 600, p.S(64), iw, 2);
+  blocks.push({ h: p.height(lf, 'italic'), drop: 5, draw: (y) => p.lines(lf, 'italic', ix, y, ink) });
 
-  if (s.top.length >= 2) {
-    const shown = s.top.slice(0, 3);
-    const rowH = Math.max(52, Math.round(58 * k));
-    const th = Math.round(60 * k + 46 * k + 30 * k) + rowH * shown.length;
+  // Ticket fields, two to a row, ruled like a printed stub.
+  const rows: [string, string][][] = [
+    [
+      ['SHOWINGS', fmt(s.entries)],
+      ['SCREEN', f.day === '—' ? '—' : `${f.day}s`.replace(' +s', 's +')],
+    ],
+    [
+      ['PEAK MONTH', f.month],
+      f.streak ? ['LONGEST RUN', f.streak] : ['TITLES', fmt(s.distinctTitles)],
+    ],
+    [
+      ['RATED', s.viewer.label],
+      ['TITLES', fmt(s.distinctTitles)],
+    ],
+  ];
+  if (!f.streak) rows[2]![1] = ['DAYS ON AIR', fmt(s.activeDays)];
+  const valueSize = Math.max(TEXT_FLOOR, p.S(60));
+  const rowH = p.S(22) + MONO_H + p.S(12) + valueSize * (CAP.text + DESC.text);
+  rows.forEach((row, ri) => {
     blocks.push({
-      h: th,
-      drop: 2,
+      h: rowH,
+      drop: ri === 0 ? undefined : ri === 1 ? 2 : 4,
       draw: (y) => {
-        p.mono('TOP SHOWS', M, y + 38 * CAP.mono, SLIDE.white, 'left', {}, 38);
-        p.mono('SHARE OF ENTRIES', W - M, y + 36 * CAP.mono, 'rgba(255,255,255,0.6)', 'right', {}, 36);
-        const by = y + Math.round(60 * k);
-        const bh = Math.round(46 * k);
-        p.push({ op: 'rect', x: M, y: by, w: iw, h: bh, radius: bh / 2, fill: '#2E2E2E' });
-        const colors = [c0, c1, c2];
-        let cum = shown.reduce((a, r) => a + r.entries, 0);
-        for (let i = shown.length - 1; i >= 0; i--) {
-          const w = Math.max(bh, iw * (cum / Math.max(1, s.entries)));
-          p.push({ op: 'rect', x: M, y: by, w, h: bh, radius: bh / 2, fill: colors[i]! });
-          cum -= shown[i]!.entries;
-        }
-        const ly = by + bh + Math.round(30 * k);
-        shown.forEach((r, i) => {
-          const cy = ly + i * rowH + rowH / 2;
-          const sq = 28;
-          p.push({ op: 'rect', x: M, y: cy - sq / 2, w: sq, h: sq, radius: 7, fill: colors[i]! });
-          const pct = `${Math.round((r.entries / Math.max(1, s.entries)) * 100)}%`;
-          const pw = p.monoWidth(pct);
-          p.mono(pct, W - M, cy + (36 * CAP.mono) / 2, 'rgba(255,255,255,0.72)', 'right');
-          const ts = Math.max(36, 42 * k);
-          p.line(f.name(i), M + sq + 18, cy - (ts * CAP.text) / 2, 800, ts, iw - sq - 18 - pw - 30, SLIDE.white);
+        p.push({ op: 'rect', x: ix, y, w: iw, h: 2, fill: rule });
+        const colW = (iw - p.S(32)) / 2;
+        row.forEach(([label, value], ci) => {
+          const cx = ix + ci * (colW + p.S(32));
+          p.mono(label, cx, y + p.S(22) + 36 * CAP.mono, soft);
+          p.line(value, cx, y + p.S(22) + MONO_H + p.S(12), 'text', 800, valueSize, colW, ink);
         });
+      },
+    });
+  });
+
+  if (f.names[0]) {
+    const nf = p.fit(f.names[0], 'serif', 700, p.S(60), iw, 2);
+    blocks.push({
+      h: MONO_H + p.S(14) + p.height(nf, 'serif'),
+      drop: 3,
+      draw: (y) => {
+        p.mono('NOW SHOWING', ix, y + 36 * CAP.mono, soft);
+        p.lines(nf, 'serif', ix, y + MONO_H + p.S(14), ink);
       },
     });
   }
 
-  const vh = Math.round(130 * k);
-  blocks.push({
-    h: vh,
-    drop: 4,
-    draw: (y) => {
-      p.push({ op: 'rect', x: M + 2, y: y + 2, w: iw - 4, h: vh - 4, radius: vh / 2, stroke: SLIDE.white, lineWidth: 4 });
-      p.mono('VIEWER TYPE', M + vh * 0.42, y + vh / 2 + 36 * CAP.mono * 0.5, SLIDE.white, 'left', {}, 38);
-      const v = p.big(s.viewer.label, W - M - vh * 0.42, y, 76 * k, iw * 0.55, SLIDE.white, 'right');
-      const last = p.ops[p.ops.length - 1];
-      if (last && last.op === 'text') last.y = y + vh / 2 + (v.size * CAP.text) / 2;
-    },
-  });
-
-  const dotsH = Math.round((iw / 53) * 7);
-  blocks.push({ h: dotsH, drop: 3, draw: (y) => p.yearDots(s.year, s.activeDates, M, y, iw, c0, '#1E1E1E') });
-
-  stack(blocks, M + 4, H - M - FOOTER_H, Math.round(34 * k));
-  footer(c, SLIDE.white, 'rgba(255,255,255,0.6)');
+  stack(blocks, top + P, perf - P, p.S(36));
 }
 
-// ───────────────────────────── headline ─────────────────────────────
+// ───────────────────────────── TV guide ─────────────────────────────
 
-function headline(c: Card) {
-  const { p, s, k, M, W, H, tint } = c;
-  const f = facts(c);
-  const accent = tint.colors[0]!;
-  const iw = W - M * 2;
+/** A newsprint TV-guide page: masthead, the season's number, tonight's pick and the year as listings. */
+function listings(p: Ink, s: SceneOf<'poster'>, th: Theme, W: number, H: number, hide: boolean) {
+  const f = facts(s, hide);
+  const M = p.S(72);
+  const x = M;
+  const w = W - M * 2;
+  const footH = p.S(28) + MONO_H;
   const blocks: Block[] = [];
 
-  const hh = Math.round(100 * k);
+  const mf = p.fitLine('WRAPFLIX GUIDE', 'brand', 400, p.S(200), w);
+  const mastH = p.S(12) + p.S(18) + mf.size * CAP.brand + p.S(22) + 3 + p.S(18) + MONO_H + p.S(14) + 3;
   blocks.push({
-    h: hh,
+    h: mastH,
     draw: (y) => {
-      badge(p, M, y, hh, SLIDE.red, SLIDE.white);
-      p.mono('WRAPFLIX', M + hh + 26 * k, y + hh / 2 + 36 * CAP.mono * 0.5, SLIDE.white, 'left', {}, 40);
-      p.mono(String(s.year), W - M, y + hh / 2 + 36 * CAP.mono * 0.5, SLIDE.white, 'right', {}, 42);
+      p.push({ op: 'rect', x, y, w, h: p.S(12), fill: th.ink });
+      let yy = y + p.S(12) + p.S(18) + mf.size * CAP.brand;
+      p.text('WRAPFLIX GUIDE', x - p.S(3), yy, mf.font, th.ink);
+      yy += p.S(22);
+      p.push({ op: 'rect', x, y: yy, w, h: 3, fill: th.ink });
+      yy += 3 + p.S(18) + 36 * CAP.mono;
+      p.mono('YOUR YEAR IN REVIEW', x, yy, th.ink);
+      p.mono(`${s.year} ${s.partial ? '· ON AIR' : 'EDITION'}`, x + w, yy, th.inkSoft, 'right');
+      p.push({ op: 'rect', x, y: yy + 36 * DESC.mono + p.S(14), w, h: 3, fill: th.ink });
     },
   });
 
-  const intro = Math.round(80 * k);
-  const numSize = Math.min(560 * k, p.fit(fmt(s.entries), 900, 560 * k, iw, 1, 120).size);
-  const sentence = p.fit(`${s.unit.many}. ${s.viewer.line}`, 900, 88 * k, iw, 2, 44, 1.02);
+  // The season's number, with an italic caption beside it.
+  const value = fmt(s.entries);
+  const nf = p.fitLine(value, 'brand', 400, p.S(300), w * 0.56);
+  const capW = w - nf.width - p.S(30);
+  const cf = p.fit(`${s.unit.many} this season, ${s.viewer.line.charAt(0).toLowerCase()}${s.viewer.line.slice(1)}`, 'italic', 600, p.S(60), capW, 3);
+  const numH = Math.max(nf.size * CAP.brand, p.height(cf, 'italic'));
   blocks.push({
-    h: intro + Math.round(30 * k) + Math.round(numSize * CAP.text) + Math.round(40 * k) + Math.round(p.height(sentence)),
+    h: numH,
     draw: (y) => {
-      p.line(s.partial ? 'So far this year I watched' : 'This year I watched', M, y, 900, 76 * k, iw, SLIDE.white);
-      const n = p.big(fmt(s.entries), M - 8 * k, y + intro + 30 * k, numSize, iw, accent);
-      p.lines(sentence, M, n.base + 40 * k, SLIDE.white);
+      p.text(value, x - p.S(4), y + nf.size * CAP.brand, nf.font, th.lead);
+      p.lines(cf, 'italic', x + nf.width + p.S(30), y + Math.max(0, (nf.size * CAP.brand - p.height(cf, 'italic')) / 2), th.ink);
     },
   });
 
-  const tiles: [string, string][] = [
-    s.streak ? ['STREAK', `${fmt(s.streak)} days`] : ['ACTIVE DAYS', fmt(s.activeDays)],
-    ['TITLES', fmt(s.distinctTitles)],
+  // Tonight's pick: the title they kept coming back to, boxed like an editor's choice.
+  const pick = hide ? null : s.featured;
+  if (pick) {
+    const ph = p.S(230);
+    blocks.push({
+      h: ph,
+      drop: 3,
+      draw: (y) => {
+        const pad = p.S(24);
+        p.push({ op: 'rect', x, y, w, h: ph, radius: p.S(6), fill: th.tile });
+        const ch = ph - pad * 2;
+        const cw = Math.round((ch * 2) / 3);
+        p.push({ op: 'cover', x: x + pad, y: y + pad, w: cw, h: ch, title: pick.title, fill: th.cover, radius: p.S(6) });
+        p.push({ op: 'rect', x: x + pad + 1, y: y + pad + 1, w: cw - 2, h: ch - 2, radius: p.S(6), stroke: withAlpha(th.tileInk, 0.16), lineWidth: 2 });
+        const tx = x + pad + cw + p.S(28);
+        const tw = x + w - pad - tx;
+        const tf = p.fit(pick.title, 'serif', 700, p.S(56), tw, 2);
+        const blockH = MONO_H + p.S(12) + p.height(tf, 'serif') + p.S(10) + 36 * (CAP.text + DESC.text);
+        let ty = y + Math.max(pad, (ph - blockH) / 2);
+        p.mono("TONIGHT'S PICK", tx, ty + 36 * CAP.mono, th.lead === th.tile ? th.tileInk : th.lead);
+        ty += MONO_H + p.S(12);
+        p.lines(tf, 'serif', tx, ty, th.tileInk);
+        ty += p.height(tf, 'serif') + p.S(10);
+        p.line(`Logged on ${count(pick.days, 'day', 'days')}`, tx, ty, 'text', 700, 36, tw, th.tileSoft);
+      },
+    });
+  }
+
+  // The listings, each on a dotted leader; the go-to day runs in prime time.
+  const rows: { label: string; value: string; prime?: boolean; drop?: number }[] = [
+    { label: 'Active days', value: fmt(s.activeDays) },
+    ...(f.streak ? [{ label: 'Longest streak', value: f.streak, drop: 1 }] : []),
+    { label: 'Peak month', value: f.month },
+    { label: 'Go-to day', value: f.day, prime: true },
+    { label: 'Titles', value: fmt(s.distinctTitles), drop: 4 },
+    { label: 'Viewer type', value: s.viewer.label, drop: 2 },
+  ];
+  const size = Math.max(TEXT_FLOOR, p.S(66));
+  const rowH = size * CAP.brand + p.S(34);
+  const font = cssFont('brand', 400, size);
+  for (const r of rows) {
+    blocks.push({
+      h: rowH,
+      drop: r.drop,
+      draw: (y) => {
+        const base = y + p.S(17) + size * CAP.brand;
+        const fill = r.prime ? onColor(th.lead) : th.ink;
+        if (r.prime) p.push({ op: 'rect', x: x - p.S(14), y, w: w + p.S(28), h: rowH, radius: 3, fill: th.lead });
+        const label = r.label.toUpperCase();
+        const valueText = ellipsize(p.m, r.value.toUpperCase(), font, w * 0.5);
+        const lw = p.m(label, font);
+        const vw = p.m(valueText, font);
+        p.text(label, x, base, font, fill);
+        p.text(valueText, x + w, base, font, fill, 'right');
+        if (r.prime) {
+          const tag = cssFont('text', 800, 36);
+          const tw = p.m('PRIME TIME', tag);
+          if (lw + tw + vw + p.S(80) < w) p.text('PRIME TIME', x + lw + (w - lw - vw) / 2, base - (size * CAP.brand - 36 * CAP.text) / 2, tag, fill, 'center');
+        } else p.leader(x + lw + p.S(18), x + w - vw - p.S(18), base - 4, withAlpha(th.ink, 0.5));
+        if (!r.prime) p.push({ op: 'rect', x, y: y + rowH - 2, w, h: 2, fill: withAlpha(th.ink, 0.18) });
+      },
+    });
+  }
+
+  if (f.names.length > 1) {
+    const af = p.fit(`Also on: ${f.names.slice(1, 3).join(', ')}.`, 'italic', 600, p.S(48), w, 2);
+    blocks.push({ h: p.height(af, 'italic'), drop: 5, draw: (y) => p.lines(af, 'italic', x, y, th.inkSoft) });
+  }
+
+  stack(blocks, M, H - M - footH - p.S(20), p.S(30));
+  const fy = H - M - MONO_H;
+  p.push({ op: 'rect', x, y: fy - p.S(22), w, h: 3, fill: th.ink });
+  p.mono('wrapflix.pages.dev', x, fy + 36 * CAP.mono, th.ink);
+  p.mono(`SEASON ${s.year}${s.partial ? ' · ON AIR' : ''}`, x + w, fy + 36 * CAP.mono, th.inkSoft, 'right');
+}
+
+// ───────────────────────────── end credits ─────────────────────────────
+
+/** The year rolls as end credits: the title, starring you, the cast of shows and the crew of numbers. */
+function credits(p: Ink, s: SceneOf<'poster'>, th: Theme, W: number, H: number, hide: boolean) {
+  const f = facts(s, hide);
+  const M = p.S(72);
+  const cx = W / 2;
+  const w = W - M * 2;
+  const blocks: Block[] = [];
+
+  blocks.push({ h: MONO_H, draw: (y) => p.mono('A WRAPFLIX PRODUCTION', cx, y + 36 * CAP.mono, th.inkSoft, 'center') });
+
+  const title = `MY ${s.year}`;
+  const tf = p.fitLine(title, 'brand', 400, p.S(250), w);
+  blocks.push({ h: tf.size * CAP.brand, draw: (y) => p.text(title, cx, y + tf.size * CAP.brand, tf.font, th.ink, 'center') });
+
+  const starSize = Math.max(TEXT_FLOOR, p.S(56));
+  const youSize = p.S(150);
+  blocks.push({
+    h: starSize * (CAP.italic + DESC.italic) + p.S(8) + youSize * (CAP.italic + DESC.italic),
+    draw: (y) => {
+      p.text('Starring', cx, y + starSize * CAP.italic, cssFont('italic', 600, starSize), th.inkSoft, 'center');
+      p.text('You', cx, y + starSize * (CAP.italic + DESC.italic) + p.S(8) + youSize * CAP.italic, cssFont('italic', 700, youSize), th.lead, 'center');
+    },
+  });
+
+  // The supporting cast: the most-watched shows (or just how many titles, when titles are hidden).
+  const withSize = Math.max(TEXT_FLOOR, p.S(42));
+  const cast = f.names.slice(0, 3);
+  const castSize = Math.max(TEXT_FLOOR, p.S(54));
+  const castLineH = castSize * (CAP.serif + DESC.serif) + p.S(12);
+  const castH = withSize * (CAP.italic + DESC.italic) + p.S(16) + (cast.length ? cast.length * castLineH - p.S(12) : castLineH - p.S(12));
+  blocks.push({
+    h: castH,
+    drop: 3,
+    draw: (y) => {
+      p.text('with', cx, y + withSize * CAP.italic, cssFont('italic', 600, withSize), th.inkSoft, 'center');
+      let yy = y + withSize * (CAP.italic + DESC.italic) + p.S(16);
+      const list = cast.length ? cast : [count(s.distinctTitles, 'title', 'titles')];
+      for (const name of list) {
+        p.line(name, cx, yy, 'serif', 700, castSize, w, th.ink, 'center');
+        yy += castLineH;
+      }
+    },
+  });
+
+  // The crew: roles on the left of the gutter, credits on the right.
+  const crew: [string, string][] = [
+    [s.unit.many.toUpperCase(), fmt(s.entries)],
+    ['DAYS ON AIR', fmt(s.activeDays)],
+    ...(f.streak ? ([['LONGEST RUN', f.streak]] as [string, string][]) : []),
     ['PEAK MONTH', f.month],
     ['GO-TO DAY', f.day],
-    ['TOP SHOW', f.name(0)],
     ['VIEWER TYPE', s.viewer.label],
   ];
-  const th = Math.round(210 * k);
-  const g = Math.round(26 * k);
-  const pad = Math.round(32 * k);
-  const tw = (iw - g) / 2;
-  for (let row = 0; row < 3; row++) {
-    blocks.push({
-      h: th,
-      drop: row === 2 ? 1 : undefined,
-      draw: (y) => {
-        for (let col = 0; col < 2; col++) {
-          const i = row * 2 + col;
-          const [lab, value] = tiles[i]!;
-          const x = M + col * (tw + g);
-          const filled = i === 0 || i === 5;
-          if (filled) p.push({ op: 'rect', x, y, w: tw, h: th, radius: Math.round(44 * k), fill: accent });
-          else p.push({ op: 'rect', x: x + 2, y: y + 2, w: tw - 4, h: th - 4, radius: Math.round(44 * k), stroke: accent, lineWidth: 4 });
-          const ink = filled ? inkOn(accent) : SLIDE.white;
-          p.mono(lab, x + pad, y + pad + 36 * CAP.mono, filled ? ink : 'rgba(255,255,255,0.78)', 'left', {}, 36, tw - pad * 2);
-          const v = p.fit(value, 900, 76 * k, tw - pad * 2, 1, 40);
-          p.lines(v, x + pad, y + th - pad - v.size * (CAP.text + 0.1), ink);
-        }
-      },
-    });
-  }
+  const valueSize = Math.max(TEXT_FLOOR, p.S(50));
+  const crewRow = valueSize * (CAP.text + DESC.text) + p.S(20);
+  const gutter = p.S(26);
+  blocks.push({
+    h: crew.length * crewRow - p.S(20),
+    draw: (y) => {
+      crew.forEach(([role, name], i) => {
+        const top = y + i * crewRow;
+        const base = top + valueSize * CAP.text;
+        p.mono(role, cx - gutter, base - (valueSize * CAP.text - 36 * CAP.mono) / 2, th.inkSoft, 'right', cx - gutter - M);
+        p.line(name, cx + gutter, top, 'text', 800, valueSize, W - M - cx - gutter, th.ink);
+      });
+    },
+  });
 
-  if (s.top.length >= 3) {
-    blocks.push({
-      h: Math.round(44 * k),
-      drop: 2,
-      draw: (y) => p.mono(`ALSO: ${f.name(1)} · ${f.name(2)}`.toUpperCase(), M, y + 36 * CAP.mono, 'rgba(255,255,255,0.78)', 'left', {}, 38, iw),
-    });
-  }
+  const couch = Math.max(TEXT_FLOOR, p.S(44));
+  blocks.push({ h: couch * (CAP.italic + DESC.italic), drop: 4, draw: (y) => p.line('Filmed entirely on your couch.', cx, y, 'italic', 600, couch, w, th.inkSoft, 'center') });
 
-  const dotsH = Math.round((iw / 53) * 7);
-  blocks.push({ h: dotsH, drop: 3, draw: (y) => p.yearDots(s.year, s.activeDates, M, y, iw, accent, '#1C1C1C') });
+  const end = s.partial ? 'TO BE CONTINUED…' : 'THE END';
+  const ef = p.fitLine(end, 'brand', 400, p.S(120), w);
+  blocks.push({ h: ef.size * CAP.brand, draw: (y) => p.text(end, cx, y + ef.size * CAP.brand, ef.font, th.lead, 'center') });
 
-  stack(blocks, M + 10, H - M - FOOTER_H, Math.round(40 * k));
-  footer(c, SLIDE.white, 'rgba(255,255,255,0.6)');
+  stack(blocks, M, H - M - MONO_H - p.S(28), p.S(36), p.S(90));
+  p.mono('wrapflix.pages.dev', cx, H - M - MONO_H + 36 * CAP.mono, th.inkSoft, 'center');
 }
 
-// ───────────────────────────── poster ─────────────────────────────
-
-function posterStyle(c: Card) {
-  const { p, s, k, M, W, H } = c;
-  const f = facts(c);
-  const ink = SLIDE.ink;
-  const soft = withAlpha(ink, 0.66);
-  const iw = W - M * 2;
-  const blocks: Block[] = [];
-
-  const hh = Math.round(230 * k);
-  blocks.push({
-    h: hh,
-    draw: (y) => {
-      badge(p, M, y, hh, ink, SLIDE.red);
-      const tx = M + hh + Math.round(36 * k);
-      const tw = W - M - tx;
-      const t = p.big(`My ${s.year}`, tx, y + hh * 0.1, 140 * k, tw, ink);
-      pill(p, tx, t.base + 36 * k, s.viewer.label, ink, c.tint.colors[0]!, Math.max(36, 42 * k), tw);
-    },
-  });
-
-  const dotsH = Math.round((iw / 53) * 7);
-  blocks.push({ h: dotsH, drop: 2, draw: (y) => p.yearDots(s.year, s.activeDates, M, y, iw, ink, withAlpha(ink, 0.14)) });
-
-  const ch = Math.round(340 * k);
-  blocks.push({
-    h: ch,
-    drop: 1,
-    draw: (y) => {
-      const colW = (iw - 40 * k) * 0.58;
-      const rw = iw - 40 * k - colW;
-      const rx = M + colW + 40 * k;
-      p.mono(s.top.length ? 'TOP SHOWS' : 'TITLES', M, y + 36 * CAP.mono, ink, 'left', {}, 36);
-      p.mono('PEAK MOMENTS', rx, y + 36 * CAP.mono, ink, 'left', {}, 36);
-      const rowH = (ch - 70 * k) / 3;
-      if (s.top.length) {
-        s.top.slice(0, 3).forEach((_, i) => {
-          const top = y + 70 * k + i * rowH;
-          p.mono(String(i + 1), M, top + 52 * k * CAP.text, soft, 'left', {}, 36);
-          p.line(f.name(i), M + 48, top, 900, 54 * k, colW - 48, ink);
-        });
-      } else {
-        p.big(fmt(s.distinctTitles), M, y + 70 * k, 150 * k, colW, ink);
-      }
-      let ry = y + 70 * k;
-      ry = p.line(f.month, rx, ry, 900, 60 * k, rw, ink) + 6 * k;
-      ry = p.line('Best month', rx, ry, 600, 42 * k, rw, soft) + 26 * k;
-      ry = p.line(f.days, rx, ry, 900, 60 * k, rw, ink) + 6 * k;
-      p.line('Go-to day', rx, ry, 600, 42 * k, rw, soft);
-    },
-  });
-
-  const rows: [string, string][] = [
-    [f.unitCaps, fmt(s.entries)],
-    s.streak ? ['DAY STREAK', fmt(s.streak)] : ['ACTIVE DAYS', fmt(s.activeDays)],
-    s.streak ? ['ACTIVE DAYS', fmt(s.activeDays)] : ['TITLES', fmt(s.distinctTitles)],
-  ];
-  const rh = Math.round(200 * k);
-  rows.forEach(([lab, value], i) => {
-    blocks.push({
-      h: rh,
-      drop: i === 2 ? 3 : undefined,
-      draw: (y) => {
-        p.push({ op: 'rect', x: M, y, w: iw, h: Math.max(3, 5 * k), fill: ink });
-        p.mono(lab, M, y + rh - 30 * k, ink, 'left', {}, 38);
-        const v = p.big(value, W - M + 4, y, 190 * k, iw * 0.6, ink, 'right');
-        const last = p.ops[p.ops.length - 1];
-        if (last && last.op === 'text') last.y = y + rh - 26 * k - v.size * 0.02;
-      },
-    });
-  });
-
-  stack(blocks, M + 10, H - M - FOOTER_H, Math.round(40 * k));
-  footer(c, ink, soft);
-}
-
-// ───────────────────────────── glass ─────────────────────────────
-
-function glass(c: Card) {
-  const { p, s, k, M, W, H, tint } = c;
-  const f = facts(c);
-  const accent = tint.colors[0]!;
-  const soft = 'rgba(255,255,255,0.66)';
-  const iw = W - M * 2;
-  const frost = 'rgba(255,255,255,0.055)';
-  const edge = 'rgba(255,255,255,0.13)';
-
-  // A faint grid behind everything.
-  for (let x = 60; x < W; x += 60) p.push({ op: 'line', x1: x, y1: 0, x2: x, y2: H, stroke: 'rgba(255,255,255,0.035)', width: 2, cap: 'butt' });
-  for (let y = 60; y < H; y += 60) p.push({ op: 'line', x1: 0, y1: y, x2: W, y2: y, stroke: 'rgba(255,255,255,0.035)', width: 2, cap: 'butt' });
-
-  const blocks: Block[] = [];
-  const hh = Math.round(176 * k);
-  blocks.push({
-    h: hh,
-    draw: (y) => {
-      p.push({ op: 'circle', cx: M + hh / 2, cy: y + hh / 2, r: hh / 2, fill: SLIDE.red, stroke: 'rgba(255,255,255,0.3)', lineWidth: 8 });
-      p.push({ op: 'play', cx: M + hh * 0.54, cy: y + hh / 2, r: hh * 0.24, fill: SLIDE.white });
-      const tx = M + hh + 40 * k;
-      p.line(`Your ${s.year}`, tx, y + hh * 0.12, 800, 92 * k, W - M - tx, SLIDE.white);
-      p.line(s.partial ? 'Year in watching, so far' : 'Year in watching', tx, y + hh * 0.12 + 92 * k + 22 * k, 600, 54 * k, W - M - tx, soft);
-    },
-  });
-
-  const ph = Math.round(310 * k);
-  blocks.push({
-    h: ph,
-    drop: 2,
-    draw: (y) => {
-      p.push({ op: 'rect', x: M, y, w: iw, h: ph, radius: 48 * k, fill: frost, stroke: edge, lineWidth: 3 });
-      const pad = 44 * k;
-      p.yearDots(s.year, s.activeDates, M + pad, y + pad, iw - pad * 2, accent, 'rgba(255,255,255,0.08)');
-      p.line(`${fmt(s.entries)} ${s.unit.many} in ${s.year}`, M + pad, y + ph - pad - 44 * k * 0.92, 600, 44 * k, iw - pad * 2, soft);
-    },
-  });
-
-  const items: [string, string][] = [
-    ['Viewer type', s.viewer.label],
-    s.streak ? ['Longest streak', `${fmt(s.streak)} days`] : ['Titles', fmt(s.distinctTitles)],
-    [`Total ${s.unit.many}`, fmt(s.entries)],
-    ['Peak month', f.month],
-    ['Go-to day', f.day],
-    ['Active days', fmt(s.activeDays)],
-    ['Top show', f.name(0)],
-    s.streak ? ['Titles', fmt(s.distinctTitles)] : ['Runner-up', f.name(1)],
-  ];
-  const th = Math.round(236 * k);
-  const g = Math.round(28 * k);
-  const tw = (iw - g) / 2;
-  const pad = Math.round(38 * k);
-  for (let row = 0; row < 4; row++) {
-    blocks.push({
-      h: th,
-      drop: row >= 2 ? 4 - row : undefined,
-      draw: (y) => {
-        for (let col = 0; col < 2; col++) {
-          const [lab, value] = items[row * 2 + col]!;
-          const x = M + col * (tw + g);
-          p.push({ op: 'rect', x, y, w: tw, h: th, radius: 44 * k, fill: frost, stroke: edge, lineWidth: 3 });
-          p.push({ op: 'circle', cx: x + pad + 9, cy: y + pad + 18 * k, r: 9, fill: accent });
-          p.line(lab, x + pad + 34, y + pad, 600, 42 * k, tw - pad * 2 - 34, soft);
-          const v = p.fit(value, 800, 80 * k, tw - pad * 2, 1, 40);
-          p.lines(v, x + pad, y + th - pad - v.size * (CAP.text + 0.1), SLIDE.white);
-        }
-      },
-    });
-  }
-
-  stack(blocks, M + 10, H - M - FOOTER_H, Math.round(40 * k));
-  footer(c, 'rgba(255,255,255,0.86)', soft);
-}
-
-/** A finale card in the chosen style and colourway, at any preset. */
+/** A finale card in the ticket, TV-guide or end-credits style, in a palette, at any preset. */
 export function layoutWrap(input: WrapInput): Drawing {
   const P = PRESETS[input.preset];
-  const tint = wrapTint(input.choice);
-  const k = input.preset === 'story' ? 1 : input.preset === 'portrait' ? 0.8 : 0.7;
-  const card: Card = { p: new Pen(input.measure), s: input.scene, tint, W: P.width, H: P.height, M: input.preset === 'story' ? 56 : 52, k, hide: input.hideTitles };
-  let background: string = SLIDE.black;
-  let texture: Drawing['texture'] = { grain: 0.03, vignette: 0 };
-  switch (input.choice.style) {
-    case 'bento':
-      bento(card);
+  const th = input.theme;
+  const k = input.preset === 'story' ? 1 : input.preset === 'portrait' ? 0.84 : 0.74;
+  const p = new Ink(input.measure, k);
+  const args = [p, input.scene, th, P.width, P.height, input.hideTitles] as const;
+  switch (input.style) {
+    case 'ticket':
+      ticket(...args);
       break;
-    case 'headline':
-      headline(card);
+    case 'listings':
+      listings(...args);
       break;
-    case 'poster':
-      background = tint.colors[0]!;
-      posterStyle(card);
-      break;
-    case 'glass':
-      background = tint.bg ?? '#0D0E11';
-      texture = { grain: 0.03, vignette: 0.3, glow: tint.glow };
-      glass(card);
+    case 'credits':
+      credits(...args);
       break;
   }
-  return { width: P.width, height: P.height, background, texture, ops: card.p.ops };
+  return { width: P.width, height: P.height, background: th.bg, texture: { grain: th.grain, vignette: th.vignette, glow: th.glow }, ops: p.ops };
 }

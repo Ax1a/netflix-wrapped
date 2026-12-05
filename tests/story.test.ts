@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { computeYearStats } from '@/domain/stats/computeYearStats';
-import { buildScenes, viewerType, type SceneOf } from '@/domain/story/buildScenes';
+import { buildScenes, viewerType } from '@/domain/story/buildScenes';
+import { narrationFor } from '@/domain/story/narration';
 import type { Drawing, DrawOp } from '@/rendering/drawing';
+import { episodeLength, layoutCard, layoutEpisode } from '@/rendering/layout';
 import { PRESETS, PRESET_ORDER, TEXT_FLOOR } from '@/rendering/presets';
-import { layoutStory, storyLength, WIPE_MS } from '@/rendering/story';
-import { layoutWrap, WRAP_ORDER, WRAP_STYLES } from '@/rendering/wrap';
+import { storyTheme } from '@/rendering/storyThemes';
+import { THEMES } from '@/rendering/tokens';
+import { WRAP_ORDER, WRAP_STYLES } from '@/rendering/wrap';
 import { fixture, importText } from './helpers';
 
 // Rough stand-in for canvas measurement: average glyph width of 0.55 em.
@@ -42,56 +45,58 @@ function checkInside(d: Drawing, label: string) {
   }
 }
 
-describe('layoutStory', () => {
+const texts = (d: Drawing) => d.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text' && (o.alpha ?? 1) > 0.5).map((o) => o.text);
+
+describe('layoutEpisode', () => {
   for (const [name, stats] of cases) {
-    const scenes = buildScenes(stats, { currentYear: 2026 });
-    it(`${name}: every slide draws finite frames through the timeline and settles inside the canvas`, () => {
+    const scenes = buildScenes(stats, { currentYear: 2026 }).filter((s) => s.family !== 'poster');
+    it(`${name}: every episode draws finite frames through its voice-over and reveal`, () => {
       for (const scene of scenes) {
-        const length = storyLength(scene);
-        if (scene.family !== 'poster') expect(length).toBeGreaterThan(0);
-        for (const ms of [0, WIPE_MS / 2, length / 2, length, Infinity]) {
+        const theme = THEMES[storyTheme(scene)];
+        const length = episodeLength(scene);
+        for (const ms of [0, 600, 2000, length - 400, length, Infinity]) {
           for (const hideTitles of [false, true]) {
-            const d = layoutStory({ scene, measure, ms, hideTitles, from: '#000000' });
+            const d = layoutEpisode({ scene, theme, measure, ms, hideTitles });
             expect(d.width).toBe(1080);
             expect(d.height).toBe(1920);
             checkOps(d, `${scene.id}@${ms}`);
-            if (ms === Infinity) checkInside(d, `${scene.id} settled`);
-            if (hideTitles && scene.hidden) {
-              for (const op of d.ops) {
-                if (op.op !== 'text') continue;
-                for (const t of stats.returningTitles) expect(op.text).not.toContain(t.title);
-              }
-            }
+            checkInside(d, `${scene.id}@${ms}`);
           }
         }
       }
     });
   }
 
-  it('builds the narration up over time before the reveal', () => {
+  it('opens on the narration, then settles on the episode card', () => {
     const scenes = buildScenes(cases[0][1], { currentYear: 2026 });
-    const calendar = scenes.find((s) => s.family === 'calendar')!;
-    const early = layoutStory({ scene: calendar, measure, ms: WIPE_MS, hideTitles: false });
-    const late = layoutStory({ scene: calendar, measure, ms: Infinity, hideTitles: false });
-    const shown = (d: Drawing) => d.ops.filter((o) => o.op === 'text' && (o.alpha ?? 1) > 0.5).length;
-    expect(shown(late)).toBeGreaterThan(shown(early));
+    for (const scene of scenes.filter((s) => s.family !== 'poster')) {
+      const theme = THEMES[storyTheme(scene)];
+      const lines = narrationFor(scene);
+      expect(lines.length).toBeGreaterThan(0);
+      const early = texts(layoutEpisode({ scene, theme, measure, ms: 2200, hideTitles: false })).join(' ');
+      expect(early).toContain('NARRATOR');
+      const settled = layoutEpisode({ scene, theme, measure, ms: Infinity, hideTitles: false });
+      expect(settled).toEqual(layoutCard({ scene, preset: 'story', theme, measure, hideTitles: false, t: 1 }));
+      expect(texts(settled).join(' ')).not.toContain('NARRATOR');
+    }
   });
 });
 
-describe('layoutWrap', () => {
+describe('finale styles', () => {
   for (const [name, stats] of cases) {
-    const poster = buildScenes(stats, { currentYear: 2026 }).find((s) => s.family === 'poster') as SceneOf<'poster'>;
-    it(`${name}: every style and colourway fits each preset`, () => {
+    const poster = buildScenes(stats, { currentYear: 2026 }).find((s) => s.family === 'poster')!;
+    it(`${name}: every style and palette fits each preset`, () => {
       for (const style of WRAP_ORDER) {
         WRAP_STYLES[style].tints.forEach((_, tint) => {
           for (const preset of PRESET_ORDER) {
             for (const hideTitles of [false, true]) {
-              const d = layoutWrap({ scene: poster, choice: { style, tint }, preset, measure, hideTitles });
+              const d = layoutCard({ scene: poster, preset, theme: THEMES.primetime, measure, hideTitles, wrap: { style, tint } });
               const label = `${style}/${tint}/${preset}`;
               expect(d.width).toBe(PRESETS[preset].width);
               expect(d.height).toBe(PRESETS[preset].height);
               checkOps(d, label);
               checkInside(d, label);
+              if (hideTitles) for (const r of poster.top) expect(texts(d).join(' '), label).not.toContain(r.title);
             }
           }
         });

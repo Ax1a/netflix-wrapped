@@ -96,7 +96,7 @@ export type Action =
 
 // The soundtrack plays by default; the player's speaker button mutes it.
 const initialPlayer: PlayerState = { open: false, index: 0, autoplay: false, sound: true, volume: 0.5 };
-const initialStudio: StudioState = { sceneId: null, preset: 'story', theme: null, showTitles: true, from: 'recap', wrap: 'bento', tint: 0 };
+const initialStudio: StudioState = { sceneId: null, preset: 'story', theme: null, showTitles: true, from: 'recap', wrap: 'keyart', tint: 0 };
 
 export const initialState: SessionState = {
   generation: 0,

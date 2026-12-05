@@ -323,8 +323,8 @@
 /* Finale card styles and colourways. */
 .styles {
   display: grid;
-  /* Four in a row fits a phone; a fieldset gives auto-fit no width to work from. */
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Two by two, so names like "End credits" stay on one line; a fieldset gives auto-fit no width to work from. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
 }
