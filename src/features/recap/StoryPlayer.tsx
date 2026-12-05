@@ -10,7 +10,6 @@ import { storyTheme } from '@/rendering/storyThemes';
 import { THEMES } from '@/rendering/tokens';
 import { dispatch, store, useScenes, useSession } from './session';
 import { usePosterArtwork } from './usePosterArtwork';
-import { WrapPicker } from './WrapPicker';
 import styles from './player.module.css';
 
 /** Autoplay stays at least this long on an episode, and long enough to read it once it settles. */
@@ -139,7 +138,7 @@ export function StoryPlayer() {
       animation.current = null;
       return;
     }
-    if (!scene || scene.family === 'poster' || !canvas.current || !width) return;
+    if (!scene || !canvas.current || !width) return;
     let raf = 0;
     let cancelled = false;
     void ensureFonts().then(() => {
@@ -241,9 +240,8 @@ export function StoryPlayer() {
   };
 
   // Tap the left third for Back, elsewhere for Next; horizontal swipes do the same.
-  // The finale is a card picker with its own buttons and swipes, so taps there do not change episode.
   const onPointerDown = (e: React.PointerEvent) => {
-    pointer.current = finale ? null : { x: e.clientX, y: e.clientY };
+    pointer.current = { x: e.clientX, y: e.clientY };
   };
   const onPointerUp = (e: React.PointerEvent) => {
     const start = pointer.current;
@@ -294,12 +292,8 @@ export function StoryPlayer() {
             <button type="button" className={`${styles.side} ${styles.sidePrev}`} onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous episode">
               <Svg>{Icon.back}</Svg>
             </button>
-            <div ref={stage} className={styles.stage} data-finale={finale || undefined} onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
-              {scene.family === 'poster' ? (
-                <WrapPicker scene={scene} />
-              ) : (
-                <canvas ref={canvas} className={styles.canvas} role="img" aria-label={`${copy.headline} ${copy.sub}`} />
-              )}
+            <div ref={stage} className={styles.stage} onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
+              <canvas ref={canvas} className={styles.canvas} role="img" aria-label={`${copy.headline} ${copy.sub}`} />
             </div>
             <button type="button" className={`${styles.side} ${styles.sideNext}`} onClick={() => go(index + 1)} disabled={index === last} aria-label="Next episode">
               <Svg>{Icon.next}</Svg>
@@ -386,7 +380,7 @@ export function StoryPlayer() {
                   </button>
                 )}
                 <button type="button" className={styles.post} onClick={makePost}>
-                  {finale ? 'More sizes' : 'Make a post'}
+                  {finale ? 'Save my poster' : 'Make a post'}
                 </button>
               </div>
             </div>
