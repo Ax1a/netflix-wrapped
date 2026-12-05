@@ -1,4 +1,4 @@
-import { MONTHS, MONTHS_SHORT, WEEKDAYS, civilParts, dayNumber, formatRange, weekdayIndex } from '@/domain/history/dates';
+import { MONTHS, MONTHS_SHORT, WEEKDAYS, civilParts, formatRange } from '@/domain/history/dates';
 import { BANDS } from '@/domain/stats/computeYearStats';
 import { copyFor, topRowDetail, type SceneModel, type SceneOf } from '@/domain/story/buildScenes';
 import { count, fmt, playbackHero, plural } from '@/domain/story/format';
@@ -7,6 +7,7 @@ import { withAlpha } from './painter';
 import { PRESETS, TEXT_FLOOR, type Preset, type PresetId } from './presets';
 import { ellipsize, fitOneLine, fitText, type Measure } from './text';
 import { CAP, COLORS, cssFont, type FontFamily, type Theme } from './tokens';
+import { DEFAULT_WRAP, layoutWrap, type WrapChoice } from './wrap';
 
 /**
  * layoutCard(scene, preset, theme, privacy) → Drawing.
@@ -28,6 +29,8 @@ export interface LayoutInput {
   hideTitles: boolean;
   measure: Measure;
   t?: number;
+  /** The finale card's style; the finale is always drawn as one of the wrap cards. */
+  wrap?: WrapChoice;
 }
 
 /** Space below the baseline that a line of each face needs (descenders), as a fraction of size. */
@@ -798,130 +801,6 @@ function top(b: Builder, s: SceneOf<'top'>) {
   });
 }
 
-/** What the finale's first tile shows: the streak, the playback hours or the title count. */
-function thirdTile(s: SceneOf<'poster'>): { label: string; value: string } {
-  if (s.third.label === 'day streak') return { label: 'Streak', value: `${s.third.value} days` };
-  if (s.third.label.endsWith('of playback')) return { label: 'Playback', value: `${s.third.value} ${s.third.label.replace(' of playback', '')}` };
-  return { label: 'Titles', value: s.third.value };
-}
-
-/** Day numbers and week columns for a year's dotted grid (weeks start on Monday). */
-function yearGrid(year: number) {
-  const jan1 = `${year}-01-01`;
-  const first = dayNumber(jan1);
-  const lead = weekdayIndex(jan1);
-  const days = dayNumber(`${year}-12-31`) - first + 1;
-  return { first, lead, days, cols: Math.ceil((days + lead) / 7) };
-}
-
-/** The year as a dotted grid, one column per week and one dot per day, lit on active days. */
-function yearDots(b: Builder, s: SceneOf<'poster'>, top: number, alpha: number): number {
-  const { box } = b;
-  const th = b.th;
-  const { first, lead, days, cols } = yearGrid(s.year);
-  const cell = box.w / cols;
-  const dot = Math.max(5, cell * 0.74);
-  const active = new Set(s.activeDates.map((d) => dayNumber(d) - first));
-  for (let i = 0; i < days; i++) {
-    const slot = i + lead;
-    const x = box.x + Math.floor(slot / 7) * cell + (cell - dot) / 2;
-    const y = top + (slot % 7) * cell + (cell - dot) / 2;
-    const on = active.has(i);
-    b.push({ op: 'rect', x, y, w: dot, h: dot, radius: dot * 0.28, fill: on ? th.lead : b.dim, alpha: on ? alpha : alpha * 0.9 });
-  }
-  return top + cell * 7;
-}
-
-/**
- * E13 Season finale: a shareable year card. The year's entries in lights, four stat tiles, the
- * featured title with its key art and the year as a dotted grid. Nothing else.
- */
-function poster(b: Builder, s: SceneOf<'poster'>) {
-  const { box, id } = b.P;
-  const th = b.th;
-  const sq = id === 'square';
-  const featured = b.hide ? null : s.featured;
-  const headIn = stage(b.t, 0, 0.35);
-  const numIn = stage(b.t, 0.1, 0.5);
-  const tilesIn = stage(b.t, 0.3, 0.85);
-  const restIn = stage(b.t, 0.5, 1);
-
-  const tiles = [
-    thirdTile(s),
-    { label: 'Peak month', value: s.monthLeaders.length ? `${MONTHS[s.monthLeaders[0]!]}${s.monthLeaders.length > 1 ? ' +' : ''}` : '—' },
-    { label: 'Go-to day', value: s.weekdayLeaders.length ? `${WEEKDAYS[s.weekdayLeaders[0]!]}${s.weekdayLeaders.length > 1 ? ' +' : ''}` : '—' },
-    { label: 'Active days', value: fmt(s.activeDays) },
-  ];
-
-  // Measure the fixed parts first; the big number takes what is left, and optional rows drop out when space is short.
-  const headSize = b.S(sq ? 60 : 72);
-  const lineSize = Math.max(TEXT_FLOOR, b.S(sq ? 46 : 56));
-  const tileGap = b.S(18);
-  const tileH = b.S(sq ? 160 : 190);
-  const tilesBlock = tileH * 2 + tileGap;
-  const featH = b.S(210);
-  const dotsH = (box.w / yearGrid(s.year).cols) * 7;
-  const base = lineH('italic', headSize) + b.S(8) + b.S(22) + lineH('text', lineSize) + b.S(40) + tilesBlock;
-  const avail = b.bottom - b.top;
-  const minNum = b.S(sq ? 150 : 200) * CAP.brand;
-  const showFeat = !!featured && !sq && avail - base - minNum - featH - b.S(28) > 0;
-  const afterFeat = base + (showFeat ? featH + b.S(28) : 0);
-  const showDots = avail - afterFeat - minNum - dotsH - b.S(40) > 0;
-  const rest = afterFeat + (showDots ? dotsH + b.S(40) : 0);
-  const value = fmt(s.entries);
-  const nf = fitOneLine(b.m, value, 'brand', 400, Math.max(TEXT_FLOOR * 2, Math.min(b.S(sq ? 300 : 420), (avail - rest) / CAP.brand)), box.w, TEXT_FLOOR);
-
-  let y = b.top;
-  y = b.line(`My ${s.year}${s.partial ? ' so far' : ''}, wrapped`, box.x, y, 'italic', 700, headSize, box.w, th.ink, 'left', { alpha: headIn }) + b.S(8);
-  const numBase = y + nf.size * CAP.brand;
-  b.text(value, box.x - b.S(4), numBase, nf.font, th.lead, 'left', { alpha: numIn, dy: (1 - numIn) * 40 });
-  y = numBase + b.S(22);
-  const line = `${plural(s.entries, s.unit.one, s.unit.many)} across ${count(s.distinctTitles, 'title', 'titles')}.`;
-  y = b.line(line, box.x, y, 'text', 800, lineSize, box.w, th.ink, 'left', { alpha: numIn }) + b.S(40);
-
-  // Four tiles, two filled in the lead colour and two outlined, like a bento box.
-  const tileW = (box.w - tileGap) / 2;
-  const pad = b.S(sq ? 24 : 30);
-  const labelFont = cssFont('mono', 700, 36);
-  tiles.forEach((tile, i) => {
-    const tx = box.x + (i % 2) * (tileW + tileGap);
-    const ty = y + Math.floor(i / 2) * (tileH + tileGap);
-    const a = stage(tilesIn, i * 0.12, 0.6 + i * 0.12);
-    const extra = { alpha: a, dy: (1 - a) * 24 };
-    const filled = i === 0 || i === 3;
-    const ink = filled ? onColor(th.lead) : th.ink;
-    if (filled) b.push({ op: 'rect', x: tx, y: ty, w: tileW, h: tileH, radius: b.S(28), fill: th.lead, ...extra });
-    else b.push({ op: 'rect', x: tx + 2, y: ty + 2, w: tileW - 4, h: tileH - 4, radius: b.S(28), stroke: th.lead, lineWidth: 4, ...extra });
-    b.text(tile.label.toUpperCase(), tx + pad, ty + pad + 36 * CAP.mono, labelFont, filled ? ink : th.inkSoft, 'left', { ...extra, alpha: a * (filled ? 0.85 : 1) });
-    const vf = fitOneLine(b.m, tile.value, 'text', 800, Math.max(TEXT_FLOOR, b.S(sq ? 60 : 72)), tileW - pad * 2, TEXT_FLOOR);
-    b.text(tile.value, tx + pad, ty + tileH - pad - vf.size * DESC.text * 0.6, vf.font, ink, 'left', extra);
-  });
-  y += tilesBlock;
-
-  if (showFeat && featured) {
-    y += b.S(28);
-    const fpad = b.S(22);
-    b.push({ op: 'rect', x: box.x, y, w: box.w, h: featH, radius: b.S(28), fill: th.tile, alpha: restIn });
-    const ch = featH - fpad * 2;
-    const cw = Math.round((ch * 2) / 3);
-    cover(b, box.x + fpad, y + fpad, cw, ch, featured.title, { alpha: restIn }, b.S(10));
-    const fx = box.x + fpad + cw + b.S(28);
-    const fw = box.x + box.w - fpad - fx;
-    const tf = fitText(b.m, featured.title, { family: 'serif', weight: 700, maxSize: b.S(54), minSize: TEXT_FLOOR, maxWidth: fw, maxLines: 2, lineHeight: 1.04 });
-    const tfh = (tf.lines.length - 1) * tf.lineHeight + tf.size * (CAP.serif + DESC.serif);
-    const blockH = lineH('mono', 36) + b.S(12) + tfh + b.S(10) + lineH('text', 36);
-    let fy = y + Math.max(fpad, (featH - blockH) / 2);
-    b.text('FEATURING', fx, fy + 36 * CAP.mono, labelFont, th.tileSoft, 'left', { alpha: restIn });
-    fy += lineH('mono', 36) + b.S(12);
-    tf.lines.forEach((l, i) => b.text(l, fx, fy + i * tf.lineHeight + tf.size * CAP.serif, tf.font, th.tileInk, 'left', { alpha: restIn }));
-    fy += tfh + b.S(10);
-    b.line(featured.days > 1 ? `Logged on ${count(featured.days, 'day', 'days')}` : 'Logged on 1 day', fx, fy, 'text', 700, 36, fw, th.tileSoft, 'left', { alpha: restIn });
-    y += featH;
-  }
-
-  if (showDots) yearDots(b, s, y + b.S(40), restIn);
-}
-
 // ───────────────────────────── placement ─────────────────────────────
 
 /** Vertical extent of ops, ignoring animation offsets so it is the same in every frame. */
@@ -953,7 +832,7 @@ function extentY(ops: DrawOp[]): [number, number] | null {
         for (let i = 1; i < op.points.length; i += 2) add(op.points[i]!, op.points[i]!);
         break;
       case 'text': {
-        const size = Number(/(d+)px/.exec(op.font)?.[1] ?? 0);
+        const size = Number(/(\d+(?:\.\d+)?)px/.exec(op.font)?.[1] ?? 0);
         add(op.y - size * 0.72, op.y + size * 0.22);
         break;
       }
@@ -976,9 +855,12 @@ function settle(b: Builder, from: number) {
 }
 
 /** Families whose content stacks from the top rather than filling the card. */
-const SETTLED = new Set<SceneModel['family']>(['streak', 'day', 'series', 'ranking', 'top', 'poster']);
+const SETTLED = new Set<SceneModel['family']>(['streak', 'day', 'series', 'ranking', 'top']);
 
 export function layoutCard(input: LayoutInput): Drawing {
+  if (input.scene.family === 'poster') {
+    return layoutWrap({ scene: input.scene, choice: input.wrap ?? DEFAULT_WRAP, preset: input.preset, measure: input.measure, hideTitles: input.hideTitles });
+  }
   const P = PRESETS[input.preset];
   const b = new Builder(input.measure, input.theme, P, input.t ?? 1, input.hideTitles);
   const s = input.scene;
@@ -996,7 +878,6 @@ export function layoutCard(input: LayoutInput): Drawing {
     case 'ranking': ranking(b, s); break;
     case 'playback': playback(b, s); break;
     case 'top': top(b, s); break;
-    case 'poster': poster(b, s); break;
   }
   if (SETTLED.has(s.family)) settle(b, from);
   return b.build();

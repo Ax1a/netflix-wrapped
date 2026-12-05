@@ -3,6 +3,8 @@
 import type { SceneModel } from '@/domain/story/buildScenes';
 import type { Drawing, PosterArtwork } from './drawing';
 import { layoutCard } from './layout';
+import { layoutStory } from './story';
+import type { WrapChoice } from './wrap';
 import { paint } from './painter';
 import { PRESETS, type PresetId } from './presets';
 import type { Measure } from './text';
@@ -25,6 +27,7 @@ export function ensureFonts(): Promise<void> {
     document.fonts.load(`600 40px ${FONT_TEXT}`, 'Logged on days'),
     document.fonts.load(`700 40px ${FONT_TEXT}`, 'Logged on days'),
     document.fonts.load(`800 40px ${FONT_TEXT}`, 'Logged on days'),
+    document.fonts.load(`900 100px ${FONT_TEXT}`, 'Your 2026 is ready 0123456789'),
     document.fonts.load(`400 36px ${FONT_MONO}`, 'SO FAR 2026'),
     document.fonts.load(`700 36px ${FONT_MONO}`, 'SO FAR 2026'),
   ])
@@ -56,10 +59,17 @@ export interface CardOptions {
   theme: Theme;
   hideTitles: boolean;
   t?: number;
+  /** The finale card's style and colourway. */
+  wrap?: WrapChoice;
 }
 
 export function drawingFor(o: CardOptions): Drawing {
   return layoutCard({ ...o, measure });
+}
+
+/** A story slide `ms` into its timeline (Infinity for the settled frame), wiping in over `from`. */
+export function storyDrawing(scene: SceneModel, ms: number, hideTitles: boolean, from: string | null = null): Drawing {
+  return layoutStory({ scene, measure, ms, hideTitles, from });
 }
 
 /**

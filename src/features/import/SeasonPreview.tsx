@@ -48,7 +48,7 @@ export function SeasonPreview() {
         {(scenes ?? FAN.map(() => null)).map((scene, i) => (
           <div key={scene?.id ?? i} className={styles.fanCard} style={{ '--i': i - 2 } as React.CSSProperties}>
             <div className={styles.fanFace}>
-              {scene ? <SceneCanvas scene={scene} preset="story" theme={THEMES[storyTheme(scene)]} /> : <span className={styles.fanBlank} />}
+              {scene ? <SceneCanvas scene={scene} preset="story" theme={THEMES[storyTheme(scene)]} mode="story" /> : <span className={styles.fanBlank} />}
             </div>
           </div>
         ))}

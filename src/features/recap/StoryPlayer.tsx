@@ -4,15 +4,18 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { copyFor } from '@/domain/story/buildScenes';
 import { soundtrack } from '@/platform/audio';
-import { drawingFor, ensureFonts, paintScaled } from '@/rendering/canvas';
-import { sceneDuration } from '@/rendering/layout';
-import { storyTheme } from '@/rendering/storyThemes';
-import { THEMES } from '@/rendering/tokens';
+import { ensureFonts, paintScaled, storyDrawing } from '@/rendering/canvas';
+import { WIPE_MS, storyLength } from '@/rendering/story';
+import { storyLook, storyTheme } from '@/rendering/storyThemes';
+import { SLIDE } from '@/rendering/tokens';
 import { dispatch, store, useScenes, useSession } from './session';
 import { usePosterArtwork } from './usePosterArtwork';
+import { WrapPicker } from './WrapPicker';
 import styles from './player.module.css';
 
+/** Autoplay stays at least this long on an episode, and longer than its narration plus a pause to read. */
 const AUTOPLAY_MS = 7000;
+const READ_MS = 2200;
 
 function subscribeReducedMotion(cb: () => void) {
   const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -72,7 +75,9 @@ export function StoryPlayer() {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const animation = useRef<{ scene: (typeof scenes)[number]; start: number } | null>(null);
+  const animation = useRef<{ scene: (typeof scenes)[number]; start: number; from: string | null } | null>(null);
+  /** The colour on screen, so the next slide can wipe in over it. */
+  const shown = useRef<string | null>(null);
   const nextBtn = useRef<HTMLButtonElement>(null);
   const [width, setWidth] = useState(0);
   const [soundNote, setSoundNote] = useState<string | null>(null);
@@ -83,7 +88,9 @@ export function StoryPlayer() {
   const index = Math.min(player.index, Math.max(0, last));
   const scene = scenes[index];
   const artwork = usePosterArtwork(scene, player.open);
-  const theme = scene ? THEMES[storyTheme(scene)] : THEMES.primetime;
+  const look = storyLook(scene?.family ?? 'opener');
+  const finale = scene?.family === 'poster';
+  const dwell = scene ? Math.max(AUTOPLAY_MS, storyLength(scene) + READ_MS) : AUTOPLAY_MS;
 
   // Open/close the modal dialog with the store.
   useEffect(() => {
@@ -128,25 +135,34 @@ export function StoryPlayer() {
     return () => ro.disconnect();
   }, [hasScene]);
 
-  // Draw the scene, animating toward its still frame. Reduced motion shows the final state at once.
+  // Play the slide's timeline: the wipe, the narration beats and the reveal. Reduced motion shows the
+  // settled frame at once, with no wipe.
   useEffect(() => {
     if (!player.open) {
       animation.current = null;
+      shown.current = null;
       return;
     }
-    if (!scene || !canvas.current || !width) return;
+    if (!scene) return;
+    if (scene.family === 'poster') {
+      animation.current = null;
+      shown.current = SLIDE.black;
+      return;
+    }
+    if (!canvas.current || !width) return;
     let raf = 0;
     let cancelled = false;
     void ensureFonts().then(() => {
       if (cancelled) return;
-      const duration = sceneDuration(scene);
-      if (animation.current?.scene !== scene) animation.current = { scene, start: performance.now() };
-      const { start } = animation.current;
+      if (animation.current?.scene !== scene) animation.current = { scene, start: performance.now(), from: shown.current };
+      const { start, from } = animation.current;
+      const length = storyLength(scene) + WIPE_MS;
       const frame = (now: number) => {
         if (cancelled || !canvas.current) return;
-        const t = reduced ? 1 : Math.min(1, (now - start) / duration);
-        paintScaled(canvas.current, drawingFor({ scene, preset: 'story', theme, hideTitles: false, t }), width, artwork);
-        if (t < 1) raf = requestAnimationFrame(frame);
+        const ms = reduced ? Infinity : now - start;
+        paintScaled(canvas.current, storyDrawing(scene, ms, false, reduced ? null : from), width, artwork);
+        shown.current = storyLook(scene.family).bg;
+        if (ms < length) raf = requestAnimationFrame(frame);
       };
       raf = requestAnimationFrame(frame);
     });
@@ -154,7 +170,7 @@ export function StoryPlayer() {
       cancelled = true;
       cancelAnimationFrame(raf);
     };
-  }, [player.open, scene, theme, width, reduced, artwork]);
+  }, [player.open, scene, width, reduced, artwork]);
 
   // Optional autoplay: at least seven seconds per episode; stops at the finale.
   useEffect(() => {
@@ -163,9 +179,9 @@ export function StoryPlayer() {
       dispatch({ type: 'player/autoplay', on: false });
       return;
     }
-    const id = setTimeout(() => dispatch({ type: 'player/goto', index: index + 1 }), AUTOPLAY_MS);
+    const id = setTimeout(() => dispatch({ type: 'player/goto', index: index + 1 }), dwell);
     return () => clearTimeout(id);
-  }, [player.open, player.autoplay, index, last]);
+  }, [player.open, player.autoplay, index, last, dwell]);
 
   // Backgrounding pauses autoplay (it stays paused until requested) and silences the soundtrack.
   useEffect(() => {
@@ -237,12 +253,12 @@ export function StoryPlayer() {
 
   // Tap the left third for Back, elsewhere for Next; horizontal swipes do the same.
   const onPointerDown = (e: React.PointerEvent) => {
-    pointer.current = { x: e.clientX, y: e.clientY };
+    pointer.current = finale ? null : { x: e.clientX, y: e.clientY };
   };
   const onPointerUp = (e: React.PointerEvent) => {
     const start = pointer.current;
     pointer.current = null;
-    if (!start || !stage.current) return;
+    if (!start || !stage.current || finale) return;
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return go(dx < 0 ? index + 1 : index - 1);
@@ -261,7 +277,7 @@ export function StoryPlayer() {
       ref={dialog}
       className={styles.player}
       aria-label="Your recap story"
-      style={{ '--mood': theme.bg, '--mood-lead': theme.lead } as React.CSSProperties}
+      style={{ '--mood': look.bg } as React.CSSProperties}
       onCancel={(e) => {
         e.preventDefault();
         close();
@@ -288,8 +304,37 @@ export function StoryPlayer() {
             <button type="button" className={`${styles.side} ${styles.sidePrev}`} onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous episode">
               <Svg>{Icon.back}</Svg>
             </button>
-            <div ref={stage} className={styles.stage} onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
-              <canvas ref={canvas} className={styles.canvas} role="img" aria-label={`${copy.headline} ${copy.sub}`} />
+            <div
+              ref={stage}
+              className={styles.stage}
+              data-finale={finale || undefined}
+              style={{ '--seg': finale ? SLIDE.white : look.ink } as React.CSSProperties}
+              onPointerDown={onPointerDown}
+              onPointerUp={onPointerUp}
+            >
+              {scene.family === 'poster' ? (
+                <WrapPicker scene={scene} />
+              ) : (
+                <canvas ref={canvas} className={styles.canvas} role="img" aria-label={`${copy.headline} ${copy.sub}`} />
+              )}
+              <ol className={styles.progress} aria-label="Episodes" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+                {scenes.map((s, i) => (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      className={styles.segment}
+                      data-state={i < index ? 'done' : i === index ? 'current' : 'todo'}
+                      data-auto={i === index && player.autoplay ? 'on' : undefined}
+                      style={{ '--auto-ms': `${dwell}ms` } as React.CSSProperties}
+                      aria-current={i === index ? 'step' : undefined}
+                      aria-label={`Episode ${i + 1} of ${scenes.length}: ${s.chapter}`}
+                      onClick={() => go(i)}
+                    >
+                      <span />
+                    </button>
+                  </li>
+                ))}
+              </ol>
             </div>
             <button type="button" className={`${styles.side} ${styles.sideNext}`} onClick={() => go(index + 1)} disabled={index === last} aria-label="Next episode">
               <Svg>{Icon.next}</Svg>
@@ -301,25 +346,6 @@ export function StoryPlayer() {
           </p>
 
           <div className={styles.bottom}>
-            <ol className={styles.progress} aria-label="Episodes">
-              {scenes.map((s, i) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    className={styles.segment}
-                    data-state={i < index ? 'done' : i === index ? 'current' : 'todo'}
-                    data-auto={i === index && player.autoplay ? 'on' : undefined}
-                    style={{ '--auto-ms': `${AUTOPLAY_MS}ms` } as React.CSSProperties}
-                    aria-current={i === index ? 'step' : undefined}
-                    aria-label={`Episode ${i + 1} of ${scenes.length}: ${s.chapter}`}
-                    onClick={() => go(i)}
-                  >
-                    <span />
-                  </button>
-                </li>
-              ))}
-            </ol>
-
             <div className={styles.controls}>
               <div className={styles.group}>
                 <button
@@ -376,7 +402,7 @@ export function StoryPlayer() {
                   </button>
                 )}
                 <button type="button" className={styles.post} onClick={makePost}>
-                  {scene.family === 'poster' ? 'Save my poster' : 'Make a post'}
+                  {finale ? 'More sizes' : 'Make a post'}
                 </button>
               </div>
             </div>

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { copyFor, type SceneModel } from '@/domain/story/buildScenes';
 import { SceneCanvas } from '@/components/SceneCanvas';
 import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
@@ -12,6 +12,7 @@ import type { PosterArtwork } from '@/rendering/drawing';
 import { LAYOUT_VERSION, PRESETS, PRESET_ORDER } from '@/rendering/presets';
 import { storyTheme } from '@/rendering/storyThemes';
 import { THEMES, THEME_ORDER } from '@/rendering/tokens';
+import { WRAP_ORDER, WRAP_STYLES, type WrapChoice } from '@/rendering/wrap';
 import { FilePickButton } from '../import/FilePickButton';
 import { ImportFlow } from '../import/ImportFlow';
 import { SaveHistoryToggle } from '../import/SaveHistoryToggle';
@@ -55,7 +56,10 @@ export function StudioScreen() {
   const theme = THEMES[themeId];
   const preset = PRESETS[studio.preset];
   const hideTitles = !studio.showTitles;
-  const key = scene && recap ? [recap.id, year, scene.id, studio.preset, themeId, hideTitles ? 'hidden' : 'titles', LAYOUT_VERSION].join('|') : '';
+  const finale = scene?.family === 'poster';
+  const wrap = useMemo<WrapChoice | undefined>(() => (finale ? { style: studio.wrap, tint: studio.tint } : undefined), [finale, studio.wrap, studio.tint]);
+  const look = finale ? `${studio.wrap}:${studio.tint}` : themeId;
+  const key = scene && recap ? [recap.id, year, scene.id, studio.preset, look, hideTitles ? 'hidden' : 'titles', LAYOUT_VERSION].join('|') : '';
 
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [status, setStatus] = useState<'idle' | 'preparing' | 'error'>('idle');
@@ -79,10 +83,10 @@ export function StudioScreen() {
       setMessage(null);
     });
     posterArtFor(scene, recap, hideTitles)
-      .then((artwork) => renderPng({ scene, preset: studio.preset, theme, hideTitles }, artwork))
+      .then((artwork) => renderPng({ scene, preset: studio.preset, theme, hideTitles, wrap }, artwork))
       .then((blob) => {
         if (!live) return;
-        const name = `wrapflix-${scene.year}${scene.id === 'poster' ? '' : `-${scene.id}`}-${studio.preset}.png`;
+        const name = `wrapflix-${scene.year}-${wrap ? wrap.style : scene.id}-${studio.preset}.png`;
         const file = new File([blob], name, { type: 'image/png' });
         const next = { key, file, url: URL.createObjectURL(blob) };
         preparedRef.current = next;
@@ -94,7 +98,7 @@ export function StudioScreen() {
     return () => {
       live = false;
     };
-  }, [key, scene, recap, studio.preset, theme, hideTitles, attempt]);
+  }, [key, scene, recap, studio.preset, theme, hideTitles, attempt, wrap]);
 
   // Release the last object URL when leaving the studio.
   useEffect(
@@ -191,9 +195,9 @@ export function StudioScreen() {
         </div>
 
         <div className={styles.layout}>
-          <figure className={`grain ${styles.stagePaper}`} data-preset={studio.preset} style={{ '--mood': theme.bg } as React.CSSProperties}>
+          <figure className={`grain ${styles.stagePaper}`} data-preset={studio.preset} style={{ '--mood': finale ? '#0B0B0B' : theme.bg } as React.CSSProperties}>
             <div className={styles.previewWrap} style={{ aspectRatio: `${preset.width} / ${preset.height}` }}>
-              <SceneCanvas scene={scene} preset={studio.preset} theme={theme} hideTitles={hideTitles} className={styles.preview} showArtwork />
+              <SceneCanvas scene={scene} preset={studio.preset} theme={theme} hideTitles={hideTitles} className={styles.preview} showArtwork wrap={wrap} />
             </div>
             <figcaption className={styles.figcaption}>
               <span className={styles.dims}>
@@ -246,6 +250,33 @@ export function StudioScreen() {
               </div>
             </fieldset>
 
+            {finale ? (
+              <>
+                <fieldset className={styles.field}>
+                  <legend className={styles.label}>Card style</legend>
+                  <div className={styles.styles}>
+                    {WRAP_ORDER.map((id) => (
+                      <label key={id} className={styles.styleOption}>
+                        <input type="radio" name={`${ids}-wrap`} checked={studio.wrap === id} onChange={() => dispatch({ type: 'studio/set', patch: { wrap: id, tint: 0 } })} />
+                        <span>{WRAP_STYLES[id].label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className={styles.field}>
+                  <legend className={styles.label}>Colour</legend>
+                  <div className={styles.tints}>
+                    {WRAP_STYLES[studio.wrap].tints.map((t, i) => (
+                      <label key={t.id} className={styles.tint} title={t.label}>
+                        <input type="radio" name={`${ids}-tint`} checked={studio.tint === i} onChange={() => dispatch({ type: 'studio/set', patch: { tint: i } })} />
+                        <span className={styles.tintChip} style={{ background: t.swatch }} aria-hidden="true" />
+                        <span className="visually-hidden">{t.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </>
+            ) : (
             <fieldset className={styles.field}>
               <legend className={styles.label}>Palette</legend>
               <div className={styles.swatches}>
@@ -267,6 +298,7 @@ export function StudioScreen() {
                 })}
               </div>
             </fieldset>
+            )}
 
             <label className={styles.toggle}>
               <input type="checkbox" checked={studio.showTitles} onChange={(e) => dispatch({ type: 'studio/set', patch: { showTitles: e.target.checked } })} />

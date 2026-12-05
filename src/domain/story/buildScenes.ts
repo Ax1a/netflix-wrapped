@@ -55,7 +55,7 @@ interface Base {
 
 export type SceneModel =
   | (Base & { family: 'opener'; entries: number; activeDays: number; distinctTitles: number; months: number[]; lastDate: CivilDate })
-  | (Base & { family: 'calendar'; activeDays: number; activeDates: CivilDate[] })
+  | (Base & { family: 'calendar'; activeDays: number; activeDates: CivilDate[]; entries: number; span: number })
   | (Base & { family: 'streak'; length: number; run: StreakRun; runDates: CivilDate[]; tiedRuns: number })
   | (Base & { family: 'months'; months: number[]; leaders: number[]; entries: number })
   | (Base & { family: 'weekday'; weekdays: number[]; leaders: number[]; entries: number })
@@ -72,6 +72,11 @@ export type SceneModel =
       distinctTitles: number;
       third: { value: string; label: string };
       featured: { title: string; days: number } | null;
+      /** Longest run of back-to-back days (0 when there is no run of two). */
+      streak: number;
+      /** The most-watched shows and movies, at most five, for the share bar and lists. */
+      top: { title: string; kind: 'series' | 'title'; entries: number }[];
+      viewer: ViewerType;
       activeDates: CivilDate[];
       months: number[];
       monthLeaders: number[];
@@ -91,6 +96,29 @@ export interface TopRow {
 /** The small line under a top-five title: episodes for a series, days for anything else. */
 export function topRowDetail(row: TopRow): string {
   return row.kind === 'series' ? count(row.episodes, 'episode', 'episodes') : `Logged on ${count(row.days, 'day', 'days')}`;
+}
+
+/** A light-hearted label for the year's viewing habit, printed on the finale cards. */
+export interface ViewerType {
+  label: string;
+  /** One sentence for the headline card. */
+  line: string;
+}
+
+/**
+ * The first rule that matches wins: a series that took a fifth of the year, a week-long run,
+ * weekends, late nights, rewatching, variety, and otherwise a casual viewer.
+ */
+export function viewerType(stats: YearStats): ViewerType {
+  const lead = stats.topShows[0];
+  if (lead && lead.kind === 'series' && lead.entries >= 10 && lead.entries / stats.entries >= 0.2) return { label: 'Binge-watcher', line: 'A proper binge-watcher.' };
+  if (stats.longestStreak.length >= 7) return { label: 'Daily regular', line: 'Barely took a day off.' };
+  if (stats.weekdayLeaders.length > 0 && stats.weekdayLeaders.every((d) => d >= 5)) return { label: 'Weekend warrior', line: 'Weekends were for watching.' };
+  const bands = stats.playback?.bandLeaders ?? [];
+  if (bands.length > 0 && bands.every((b) => b === 'late' || b === 'overnight')) return { label: 'Night owl', line: 'Up past bedtime, again.' };
+  if (stats.returningTitles.length >= 3 && stats.returningTitles.length / stats.distinctTitles >= 0.25) return { label: 'Comfort rewatcher', line: 'Old favourites, on repeat.' };
+  if (stats.distinctTitles >= 10 && stats.distinctTitles / stats.entries >= 0.8) return { label: 'Explorer', line: 'Always something new.' };
+  return { label: 'Casual viewer', line: 'Watching on your own terms.' };
 }
 
 export type SceneOf<F extends SceneFamily> = Extract<SceneModel, { family: F }>;
@@ -153,6 +181,9 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       sfx: '[remote clicks]',
       activeDays: stats.activeDays,
       activeDates: stats.activeDates,
+      entries: stats.entries,
+      // Days the season covers: the whole year, or up to the last recorded day while it is still on.
+      span: partial ? dayNumber(stats.lastDate) - dayNumber(`${year}-01-01`) + 1 : dayNumber(`${year}-12-31`) - dayNumber(`${year}-01-01`) + 1,
       copy: {
         kicker: 'Showing days',
         headline,
@@ -485,6 +516,9 @@ export function buildScenes(stats: YearStats, opts: { currentYear: number }): Sc
       distinctTitles: stats.distinctTitles,
       third,
       featured,
+      streak: streakLen >= 2 ? streakLen : 0,
+      top: stats.topShows.slice(0, 5).map((x) => ({ title: x.title, kind: x.kind, entries: x.entries })),
+      viewer: viewerType(stats),
       activeDates: stats.activeDates,
       months: stats.months,
       monthLeaders: stats.monthLeaders,

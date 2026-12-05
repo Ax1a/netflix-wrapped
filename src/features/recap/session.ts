@@ -6,6 +6,7 @@ import type { YearStats, YearSummary } from '@/domain/stats/computeYearStats';
 import { buildScenes, type SceneModel } from '@/domain/story/buildScenes';
 import type { PresetId } from '@/rendering/presets';
 import type { ThemeId } from '@/rendering/tokens';
+import type { WrapStyleId } from '@/rendering/wrap';
 import type { Inspection } from '@/workers/protocol';
 
 /**
@@ -49,6 +50,9 @@ export interface StudioState {
   theme: ThemeId | null;
   showTitles: boolean;
   from: 'recap' | 'story';
+  /** The finale card's style and colourway (an index into the style's tints). */
+  wrap: WrapStyleId;
+  tint: number;
 }
 
 export interface SessionState {
@@ -92,7 +96,7 @@ export type Action =
 
 // The soundtrack plays by default; the player's speaker button mutes it.
 const initialPlayer: PlayerState = { open: false, index: 0, autoplay: false, sound: true, volume: 0.5 };
-const initialStudio: StudioState = { sceneId: null, preset: 'story', theme: null, showTitles: true, from: 'recap' };
+const initialStudio: StudioState = { sceneId: null, preset: 'story', theme: null, showTitles: true, from: 'recap', wrap: 'bento', tint: 0 };
 
 export const initialState: SessionState = {
   generation: 0,
