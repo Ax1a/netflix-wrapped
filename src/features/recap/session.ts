@@ -41,6 +41,8 @@ export type ImportStatus =
 
 export interface PlayerState {
   open: boolean;
+  /** Open the story once the season page is on screen: a fresh import with a single season. */
+  pending: boolean;
   index: number;
   autoplay: boolean;
   sound: boolean;
@@ -79,7 +81,7 @@ export type Action =
   | { type: 'import/needs-input'; requestId: number; inspection: Inspection; error?: ImportError | null }
   | { type: 'import/busy'; requestId: number }
   | { type: 'import/genres'; requestId: number }
-  | { type: 'import/ready'; requestId: number; recap: Recap; review: boolean; storageNote?: string | null }
+  | { type: 'import/ready'; requestId: number; recap: Recap; review: boolean; storageNote?: string | null; play?: boolean }
   | { type: 'import/reviewed' }
   | { type: 'import/failed'; requestId: number; error: ImportError }
   | { type: 'import/cancelled' }
@@ -99,7 +101,7 @@ export type Action =
   | { type: 'clear' };
 
 // The soundtrack plays by default; the player's speaker button mutes it.
-const initialPlayer: PlayerState = { open: false, index: 0, autoplay: false, sound: true, volume: 0.5 };
+const initialPlayer: PlayerState = { open: false, pending: false, index: 0, autoplay: false, sound: true, volume: 0.5 };
 const initialStudio: StudioState = { sceneId: null, preset: 'story', theme: null, showTitles: true, from: 'recap', wrap: 'keyart', tint: 0 };
 
 export const initialState: SessionState = {
@@ -158,7 +160,7 @@ export function reducer(s: SessionState, a: Action): SessionState {
         year,
         yearConfirmed: a.recap.years.length <= 1,
         storageNote: a.storageNote === undefined ? s.storageNote : a.storageNote,
-        player: { ...s.player, open: false, index: 0, autoplay: false },
+        player: { ...s.player, open: false, pending: a.play === true, index: 0, autoplay: false },
         studio: { ...s.studio, sceneId: null },
       };
     }
@@ -186,9 +188,9 @@ export function reducer(s: SessionState, a: Action): SessionState {
       return { ...s, yearConfirmed: false, player: { ...s.player, open: false } };
     // Opening the story starts it playing; the player's pause button (or Space) stops it.
     case 'player/open':
-      return { ...s, player: { ...s.player, open: true, index: a.index ?? s.player.index, autoplay: true } };
+      return { ...s, player: { ...s.player, open: true, pending: false, index: a.index ?? s.player.index, autoplay: true } };
     case 'player/close':
-      return { ...s, player: { ...s.player, open: false, autoplay: false } };
+      return { ...s, player: { ...s.player, open: false, pending: false, autoplay: false } };
     case 'player/goto':
       return { ...s, player: { ...s.player, index: Math.max(0, a.index) } };
     case 'player/autoplay':

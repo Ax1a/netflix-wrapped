@@ -220,7 +220,9 @@ async function complete(a: Active, found: Recap) {
   const skipped = v ? Object.values(v.invalid).reduce((n, x) => n + (x ?? 0), 0) + Object.values(v.excluded).reduce((n, x) => n + (x ?? 0), 0) : 0;
   const review = skipped > 0 && a.source !== 'sample';
   active = null;
-  dispatch({ type: 'import/ready', requestId: a.requestId, recap, review, storageNote });
+  // A file with one season goes straight into its story; a recompute (new time zone) stays on the page.
+  const play = a.source === 'file' && !a.preset && recap.years.length === 1;
+  dispatch({ type: 'import/ready', requestId: a.requestId, recap, review, storageNote, play });
   // The public counter gets one "wrap" per file, the first time this browser builds a season from it.
   // Re-opening a saved season or changing settings for the same file in this tab does not count again.
   if (a.source === 'file' && recap.cache === 'none' && a.fileDigest && !counted.has(a.fileDigest)) {

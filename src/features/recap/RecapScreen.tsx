@@ -25,6 +25,13 @@ export function RecapScreen() {
   const hydrated = useSession((s) => s.hydrated);
   const recap = useSession((s) => s.recap);
   const yearConfirmed = useSession((s) => s.yearConfirmed);
+  const pending = useSession((s) => s.player.pending);
+  const reviewing = useSession((s) => s.import.status === 'ready' && s.import.review);
+
+  // A fresh one-season import lands here and plays its story at once, after any review of skipped rows.
+  useEffect(() => {
+    if (pending && recap && yearConfirmed && !reviewing) dispatch({ type: 'player/open', index: 0 });
+  }, [pending, recap, yearConfirmed, reviewing]);
 
   let body: React.ReactNode;
   if (!hydrated) body = <p className={`page ${styles.loading}`}>Opening your recap…</p>;
