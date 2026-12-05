@@ -74,10 +74,9 @@ describe('layoutEpisode', () => {
       const lines = narrationFor(scene);
       expect(lines.length).toBeGreaterThan(0);
       const early = texts(layoutEpisode({ scene, theme, measure, ms: 2200, hideTitles: false })).join(' ');
-      expect(early).toContain('NARRATOR');
+      expect(early).toContain(lines[1]!.split(' ')[0]!);
       const settled = layoutEpisode({ scene, theme, measure, ms: Infinity, hideTitles: false });
       expect(settled).toEqual(layoutCard({ scene, preset: 'story', theme, measure, hideTitles: false, t: 1 }));
-      expect(texts(settled).join(' ')).not.toContain('NARRATOR');
     }
   });
 });

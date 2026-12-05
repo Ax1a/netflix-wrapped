@@ -1054,8 +1054,8 @@ export function episodeLength(scene: SceneModel): number {
 }
 
 /**
- * The voice-over: a script cue and the narrator's lines in italics, each line coming in on its
- * beat while the one before steps back. Everything clears just before the card builds in.
+ * The voice-over: the narrator's lines in italics, each line coming in on its beat while the one
+ * before steps back. Everything clears just before the card builds in.
  */
 function voiceOver(b: Builder, lines: string[], ms: number, clearAt: number) {
   const { box } = b;
@@ -1064,18 +1064,11 @@ function voiceOver(b: Builder, lines: string[], ms: number, clearAt: number) {
   const size = Math.min(...fits.map((f) => f.size));
   const set = lines.map((l) => fitText(b.m, l, { family: 'italic', weight: 600, maxSize: size, minSize: Math.min(48, size), maxWidth: box.w, maxLines: 3, lineHeight: 1.08 }));
   const heights = set.map((f) => (f.lines.length - 1) * f.lineHeight + f.size * (CAP.italic + DESC.italic));
-  const cueH = lineH('mono', 36);
   const gap = b.S(40);
-  const total = cueH + b.S(44) + heights.reduce((a, h) => a + h, 0) + gap * (set.length - 1);
+  const total = heights.reduce((a, h) => a + h, 0) + gap * (set.length - 1);
   let y = b.top + Math.max(0, (b.bottom - b.top - total) * 0.42);
 
   const out = 1 - ease((ms - (clearAt - VO_OUT)) / VO_OUT);
-  const cueIn = ease((ms - VO_LEAD + 250) / 420);
-  const mono = cssFont('mono', 700, 36);
-  const rule = b.S(56);
-  b.push({ op: 'line', x1: box.x, y1: y + cueH / 2 - 4, x2: box.x + rule * cueIn, y2: y + cueH / 2 - 4, stroke: th.lead, width: 4, cap: 'butt', alpha: out });
-  b.text('NARRATOR (V.O.)', box.x + rule + b.S(20), y + 36 * CAP.mono, mono, th.inkSoft, 'left', { alpha: cueIn * out });
-  y += cueH + b.S(44);
 
   const current = Math.max(0, Math.min(set.length - 1, Math.floor((ms - VO_LEAD) / VO_LINE)));
   set.forEach((f, i) => {
