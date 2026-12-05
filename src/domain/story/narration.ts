@@ -23,6 +23,10 @@ export function narrationFor(scene: SceneModel): string[] {
       return ['Some stories you finish…', 'Some you keep coming back to.'];
     case 'series':
       return ['One series had a hold on you…', 'Episode after episode.'];
+    case 'movies':
+      return ['Not everything came in seasons…', 'Some nights called for a feature.'];
+    case 'genre':
+      return ['We checked the movies you played…', 'One genre kept landing the lead.'];
     case 'ranking':
       return ['A lot of titles came back…', 'Some came back more than others.'];
     case 'playback':

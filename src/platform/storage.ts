@@ -1,5 +1,6 @@
 import { IMPORTER_VERSION, type ImportSettings, type SourceKind, type ValidationSummary } from '@/domain/history/types';
 import { STATS_VERSION, type YearStats, type YearSummary } from '@/domain/stats/computeYearStats';
+import type { GenreMap } from '@/domain/stats/genres';
 
 /**
  * Local reuse of identical history (plan §7). A memory cache always serves the open session.
@@ -22,6 +23,8 @@ export interface StoredRecap {
   sourceFile?: File;
   years: YearSummary[];
   stats: Record<number, YearStats>;
+  /** Looked-up genres per movie title; null or absent when the lookup has not succeeded yet. */
+  genres?: GenreMap | null;
   savedAt: number;
   lastUsedAt: number;
 }

@@ -31,6 +31,7 @@ function titlesFor(scene: SceneModel): [title: string, series: boolean][] {
     case 'title': return [[scene.title, false]];
     case 'series': return [[scene.series, true]];
     case 'top': return scene.rows.map((r) => [r.title, r.kind === 'series']);
+    case 'movies': return scene.rows.map((r) => [r.title, false]);
     case 'poster': return scene.featured ? [[scene.featured.title, false]] : [];
     default: return [];
   }

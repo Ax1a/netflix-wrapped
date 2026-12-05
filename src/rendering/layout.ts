@@ -1,6 +1,6 @@
 import { MONTHS, MONTHS_SHORT, WEEKDAYS, civilParts, dayNumber, formatRange, weekdayIndex } from '@/domain/history/dates';
 import { BANDS } from '@/domain/stats/computeYearStats';
-import { copyFor, topRowDetail, type SceneModel, type SceneOf } from '@/domain/story/buildScenes';
+import { copyFor, percent, topRowDetail, type SceneModel, type SceneOf } from '@/domain/story/buildScenes';
 import { count, fmt, playbackHero, plural } from '@/domain/story/format';
 import { narrationFor } from '@/domain/story/narration';
 import type { DrawOp, Drawing, OpBase } from './drawing';
@@ -805,6 +805,257 @@ function top(b: Builder, s: SceneOf<'top'>) {
   });
 }
 
+/** A cinema marquee: a lit board with bulbs chasing along its top and bottom edges. Returns the bottom edge. */
+function marquee(b: Builder, text: string, y: number, h: number, a: number): number {
+  const { box } = b;
+  const th = b.th;
+  const bulb = th.id === 'latenight' ? COLORS.white : COLORS.amber;
+  b.push({ op: 'rect', x: box.x, y, w: box.w, h, radius: b.S(14), fill: th.lead, alpha: a });
+  const r = Math.max(5, b.S(9));
+  const inset = Math.max(r * 2.4, b.S(26));
+  const n = Math.max(8, Math.floor((box.w - inset * 2) / (r * 4.4)) + 1);
+  const step = (box.w - inset * 2) / (n - 1);
+  // The bulbs light one after another as the sign comes on, then stay lit.
+  for (let i = 0; i < n; i++) {
+    const lit = clamp01(a * (n + 6) - i);
+    for (const cy of [y + inset, y + h - inset]) b.push({ op: 'circle', cx: box.x + inset + i * step, cy, r, fill: bulb, alpha: a * (0.3 + 0.7 * lit) });
+  }
+  const room = h - (inset + r) * 2 - b.S(24);
+  const f = fitOneLine(b.m, text, 'brand', 400, Math.max(TEXT_FLOOR, room / CAP.brand), box.w - inset * 2, TEXT_FLOOR);
+  b.text(text, box.x + box.w / 2, y + h / 2 + (f.size * CAP.brand) / 2, f.font, onColor(th.lead), 'center', { alpha: a });
+  return y + h;
+}
+
+/** E09 Feature presentation: the most-played movie's one-sheet under a marquee, the next four on the bill. */
+function movies(b: Builder, s: SceneOf<'movies'>) {
+  const { box, id } = b.P;
+  const th = b.th;
+  const sq = id === 'square';
+  const signIn = stage(b.t, 0, 0.35);
+  const heroIn = stage(b.t, 0.15, 0.6);
+  const billIn = stage(b.t, 0.45, 1);
+  const lead = s.rows[0]!;
+  const rest = s.rows.slice(1, 5);
+  const label = (text: string, top: number, alpha: number) => {
+    const font = cssFont('mono', 700, 36);
+    b.text(text, box.x, top + 36 * CAP.mono, font, th.ink, 'left', { alpha });
+    leader(b, box.x + b.m(text, font) + b.S(22), box.x + box.w, top + 36 * CAP.mono * 0.5, th.ink, alpha * 0.6);
+    return top + lineH('mono', 36);
+  };
+
+  let y = marquee(b, 'NOW SHOWING', b.top, b.S(sq ? 150 : 190), signIn) + b.S(sq ? 34 : 56);
+
+  // The feature takes the height it needs, up to a full one-sheet; the bill's posters get what is
+  // left. When they would be too short to read as posters, the bill becomes a line of names.
+  const avail = b.bottom - y;
+  const gap = b.S(24);
+  const colW = (box.w - gap * 3) / 4;
+  const labelH = lineH('mono', 36);
+  const nameH = 36 * 1.08 + lineH('text', 36);
+  const posterChrome = labelH + b.S(22) + b.S(16) + nameH;
+  const textBill = labelH + b.S(16) + 40 * 1.1 + lineH('text', 40);
+  const billGap = rest.length === 0 ? 0 : b.S(sq ? 34 : 56);
+  const heroFor = (bill: number) => Math.max(b.S(300), Math.min(b.S(600), avail - bill - billGap));
+  const withPosters = !sq && rest.length > 0 && heroFor(posterChrome + colW * 1.2) >= b.S(420);
+  let heroH = heroFor(rest.length === 0 ? 0 : withPosters ? posterChrome + colW * 1.2 : textBill);
+  const heroW = Math.round((heroH * 2) / 3);
+
+  const hx = box.x + b.S(14);
+  const rx = hx + heroW + b.S(52);
+  const rw = box.x + box.w - rx;
+  const tf = fitText(b.m, b.hide ? 'Title hidden' : lead.title, { family: 'serif', weight: 700, maxSize: Math.max(TEXT_FLOOR, b.S(76)), minSize: 40, maxWidth: rw, maxLines: 3, lineHeight: 1.04 });
+  const tfH = (tf.lines.length - 1) * tf.lineHeight + tf.size * (CAP.serif + DESC.serif);
+  const detail = fitText(b.m, `${plural(lead.entries, s.unit.one, s.unit.many)} on ${count(lead.days, 'day', 'days')}`, {
+    family: 'text',
+    weight: 700,
+    maxSize: Math.max(TEXT_FLOOR, b.S(42)),
+    minSize: TEXT_FLOOR,
+    maxWidth: rw,
+    maxLines: 2,
+    lineHeight: 1.1,
+  });
+  const detailH = (detail.lines.length - 1) * detail.lineHeight + detail.size * (CAP.text + DESC.text);
+  const fixedH = labelH + b.S(22) + tfH + b.S(30) + b.S(18) + detailH;
+  const num = fitOneLine(b.m, fmt(lead.entries), 'brand', 400, Math.max(100, Math.min(b.S(sq ? 150 : 220), (heroH - fixedH) / CAP.brand)), rw, TEXT_FLOOR);
+  const colH = fixedH + num.size * CAP.brand;
+  // A long title can still need more than the poster's height: the one-sheet stretches to match.
+  heroH = Math.max(heroH, colH);
+  const overhang = heroH * 0.06;
+  const posterH = Math.min(colW * 1.5, b.S(330), avail - heroH - overhang - billGap - posterChrome);
+  const posters = withPosters && posterH >= colW * 1.1;
+
+  // The feature: a one-sheet on a cut-paper plate, its billing beside it.
+  const plate = pop(stage(b.t, 0.1, 0.7));
+  cut(b, hx - heroW * 0.06, y - heroH * 0.04, heroW * 1.12, heroH * 1.08, -0.05 * plate, th.cut, { alpha: clamp01(plate * 1.3) });
+  cover(b, hx, y, heroW, heroH, lead.title, { alpha: heroIn, dy: (1 - heroIn) * 80 }, b.S(12));
+
+  let cy = y + Math.max(0, (heroH - colH) / 2);
+  const textIn = { alpha: heroIn, dx: (1 - heroIn) * 50 };
+  b.text('NO. 1 FEATURE', rx, cy + 36 * CAP.mono, cssFont('mono', 700, 36), th.dark && th.id !== 'redcarpet' ? th.lead : th.ink, 'left', textIn);
+  cy += labelH + b.S(22);
+  tf.lines.forEach((l, i) => b.text(l, rx, cy + i * tf.lineHeight + tf.size * CAP.serif, tf.font, b.hide ? th.inkSoft : th.ink, 'left', textIn));
+  cy += tfH + b.S(30);
+  b.text(fmt(lead.entries), rx - 2, cy + num.size * CAP.brand, num.font, th.lead, 'left', textIn);
+  cy += num.size * CAP.brand + b.S(18);
+  detail.lines.forEach((l, i) => b.text(l, rx, cy + i * detail.lineHeight + detail.size * CAP.text, detail.font, th.inkSoft, 'left', textIn));
+  y += heroH + overhang + billGap;
+
+  if (rest.length === 0) return;
+  y = label('ALSO PLAYING', y, billIn);
+  if (!posters) {
+    const names = b.hide ? count(rest.length, 'more movie on the bill', 'more movies on the bill') : rest.map((r) => r.title).join(' · ');
+    b.block(names, box.x, y + b.S(16), { family: 'text', weight: 600, maxSize: 40, minSize: TEXT_FLOOR, maxWidth: box.w, maxLines: 2, lineHeight: 1.1, fill: th.inkSoft, extra: { alpha: billIn } });
+    return;
+  }
+  y += b.S(22);
+  const br = Math.max(26, b.S(32));
+  const rankSize = Math.max(TEXT_FLOOR, Math.round(br * 1.3));
+  rest.forEach((r, i) => {
+    const a = stage(billIn, i * 0.12, 0.6 + i * 0.12);
+    const extra = { alpha: a, dy: (1 - a) * 40 };
+    const x = box.x + i * (colW + gap);
+    cover(b, x, y, colW, posterH, r.title, extra, b.S(10));
+    const bx = x + br + b.S(12);
+    const by = y + br + b.S(12);
+    b.push({ op: 'circle', cx: bx, cy: by, r: br, fill: th.lead, ...extra });
+    b.text(String(r.rank), bx, by + (rankSize * CAP.brand) / 2, cssFont('brand', 400, rankSize), onColor(th.lead), 'center', extra);
+    b.block(b.hide ? 'Title hidden' : r.title, x, y + posterH + b.S(16), {
+      family: 'text',
+      weight: 700,
+      maxSize: 36,
+      minSize: TEXT_FLOOR,
+      maxWidth: colW,
+      maxLines: 2,
+      lineHeight: 1.08,
+      fill: b.hide ? th.inkSoft : th.ink,
+      extra,
+    });
+  });
+}
+
+type Pt = [number, number];
+
+/** Keep the part of a polygon on one side of a vertical line (one Sutherland–Hodgman pass). */
+function clipX(pts: Pt[], edge: number, keepRight: boolean): Pt[] {
+  const inside = (p: Pt) => (keepRight ? p[0] >= edge : p[0] <= edge);
+  const out: Pt[] = [];
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length]!;
+    if (inside(p)) out.push(p);
+    if (inside(p) !== inside(q)) out.push([edge, p[1] + ((q[1] - p[1]) * (edge - p[0])) / (q[0] - p[0])]);
+  });
+  return out;
+}
+
+/**
+ * A clapperboard bar with diagonal stripes, turned by `angle` about its bottom-left hinge. The
+ * stripes lean one way on the stick and the other way on the board, as on a real slate.
+ */
+function clapBar(b: Builder, x: number, y: number, w: number, h: number, angle: number, lean: 1 | -1, slate: string, chalk: string, alpha: number) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const at = ([u, v]: Pt) => [x + u * cos - (v - h) * sin, y + h + u * sin + (v - h) * cos];
+  const poly = (pts: Pt[], fill: string) => {
+    if (pts.length >= 3) b.push({ op: 'path', points: pts.flatMap(at), closed: true, fill, alpha });
+  };
+  poly([[0, 0], [w, 0], [w, h], [0, h]], slate);
+  const sw = h * 0.95;
+  const slant = h * 0.75 * lean;
+  for (let u = -sw * 2; u < w + sw * 2; u += sw * 2) {
+    poly(clipX(clipX([[u, 0], [u + sw, 0], [u + sw - slant, h], [u - slant, h]], 0, true), w, false), chalk);
+  }
+}
+
+/** E10 Typecast: the genre on a clapperboard, then the rest of the mix as share bars. */
+function genre(b: Builder, s: SceneOf<'genre'>) {
+  const { box, id } = b.P;
+  const th = b.th;
+  const sq = id === 'square';
+  const lead = s.rows[0]!;
+  const slate = th.dark ? th.tile : '#141414';
+  const chalk = '#F5F5F1';
+  const chalkSoft = 'rgba(245,245,241,0.62)';
+  const boardIn = stage(b.t, 0, 0.25);
+  const snap = clamp01(b.t / 0.32);
+  const nameIn = stage(b.t, 0.28, 0.55);
+  const cellsIn = stage(b.t, 0.4, 0.7);
+  const mono = cssFont('mono', 700, 36);
+  const monoH = lineH('mono', 36);
+
+  // The stick opens a little above the board and claps shut as the card comes in.
+  const barH = b.S(sq ? 58 : 76);
+  let y = b.top + b.S(sq ? 12 : 24);
+  clapBar(b, box.x, y, box.w, barH, -0.09 * (1 - snap * snap), 1, slate, chalk, boardIn);
+  y += barH + b.S(6);
+  clapBar(b, box.x, y, box.w, barH, 0, -1, slate, chalk, boardIn);
+  y += barH;
+
+  const pad = b.S(sq ? 26 : 36);
+  const ix = box.x + pad;
+  const iw = box.w - pad * 2;
+  const leaders = s.rows.slice(0, Math.min(2, s.leaders)).map((r) => r.genre.toUpperCase());
+  const name = `${leaders.join(' / ')}${s.leaders > 2 ? ` +${s.leaders - 2}` : ''}`;
+  const nameFit = fitOneLine(b.m, name, 'brand', 400, b.S(sq ? 190 : 290), iw, TEXT_FLOOR);
+  const valueSize = Math.max(TEXT_FLOOR, b.S(sq ? 80 : 110));
+  const boardH = pad + monoH + b.S(sq ? 16 : 26) + monoH + b.S(10) + nameFit.size * CAP.brand + b.S(sq ? 22 : 34) + b.S(sq ? 18 : 28) + monoH + b.S(10) + valueSize * CAP.brand + pad;
+  b.push({ op: 'rect', x: box.x, y, w: box.w, h: boardH, radius: b.S(16), fill: slate, alpha: boardIn });
+  if (th.dark) b.push({ op: 'rect', x: box.x + 1.5, y: y + 1.5, w: box.w - 3, h: boardH - 3, radius: b.S(16), stroke: b.dim, lineWidth: 3, alpha: boardIn });
+
+  let by = y + pad;
+  b.text(`PROD. YOUR ${s.year}`, ix, by + 36 * CAP.mono, mono, chalkSoft, 'left', { alpha: boardIn });
+  b.text('DIR. YOU', ix + iw, by + 36 * CAP.mono, mono, chalkSoft, 'right', { alpha: boardIn });
+  by += monoH + b.S(sq ? 16 : 26);
+  b.text(s.leaders > 1 ? 'GENRE · TIED' : 'GENRE', ix, by + 36 * CAP.mono, mono, COLORS.amber, 'left', { alpha: boardIn });
+  by += monoH + b.S(10);
+  b.text(name, ix - 2, by + nameFit.size * CAP.brand, nameFit.font, chalk, 'left', { alpha: nameIn, dy: (1 - nameIn) * 30 });
+  by += nameFit.size * CAP.brand + b.S(sq ? 22 : 34);
+  b.push({ op: 'line', x1: ix, y1: by, x2: ix + iw, y2: by, stroke: chalkSoft, width: 3, alpha: boardIn });
+  by += b.S(sq ? 18 : 28);
+  const cells: [string, string][] = [
+    ['SHARE', percent(lead.share)],
+    ['MOVIES', fmt(lead.movies)],
+    [s.unit.many.toUpperCase(), fmt(lead.entries)],
+  ];
+  const cellW = iw / cells.length;
+  const valueFont = cssFont('brand', 400, valueSize);
+  cells.forEach(([k, v], i) => {
+    const cx = ix + i * cellW + (i > 0 ? b.S(24) : 0);
+    if (i > 0) b.push({ op: 'line', x1: ix + i * cellW, y1: by, x2: ix + i * cellW, y2: by + monoH + b.S(10) + valueSize * CAP.brand, stroke: chalkSoft, width: 3, alpha: boardIn });
+    b.text(k, cx, by + 36 * CAP.mono, mono, chalkSoft, 'left', { alpha: cellsIn });
+    b.text(v, cx, by + monoH + b.S(10) + valueSize * CAP.brand, valueFont, i === 0 ? COLORS.amber : chalk, 'left', { alpha: cellsIn, dy: (1 - cellsIn) * 20 });
+  });
+  y += boardH + b.S(sq ? 34 : 56);
+
+  // The rest of the mix: each genre's share of the movie plays, as many as fit above the source note.
+  const noteSize = TEXT_FLOOR;
+  const noteTop = b.bottom - lineH('text', noteSize);
+  const rest = s.rows.slice(Math.max(1, Math.min(2, s.leaders)));
+  const nameSize = Math.max(TEXT_FLOOR, b.S(46));
+  const pctSize = Math.max(TEXT_FLOOR, b.S(60));
+  const trackH = Math.max(10, b.S(14));
+  const headH = lineH('italic', b.S(56)) + b.S(18);
+  const rowH = Math.max(lineH('text', nameSize), pctSize * CAP.brand) + b.S(12) + trackH;
+  const rowGap = b.S(sq ? 18 : 28);
+  const fits = Math.max(0, Math.floor((noteTop - b.S(24) - y - headH + rowGap) / (rowH + rowGap)));
+  const shown = rest.slice(0, fits);
+  if (shown.length) {
+    y = b.line('Also in the mix', box.x, y, 'italic', 600, b.S(56), box.w, th.ink, 'left', { alpha: cellsIn }) + b.S(18);
+    const pctFont = cssFont('brand', 400, pctSize);
+    shown.forEach((r, i) => {
+      const grow = stage(b.t, 0.5 + i * 0.08, 0.9 + i * 0.08);
+      const top = y + i * (rowH + rowGap);
+      const capTop = top + Math.max(0, pctSize * CAP.brand - nameSize * CAP.text);
+      b.line(r.genre, box.x, capTop, 'text', 800, nameSize, box.w * 0.7, th.ink, 'left', { alpha: grow });
+      b.text(percent(r.share), box.x + box.w, top + pctSize * CAP.brand, pctFont, th.lead, 'right', { alpha: grow });
+      const ty = top + rowH - trackH;
+      b.push({ op: 'rect', x: box.x, y: ty, w: box.w, h: trackH, radius: trackH / 2, fill: b.dim, alpha: grow });
+      b.push({ op: 'rect', x: box.x, y: ty, w: Math.max(trackH, box.w * r.share) * grow, h: trackH, radius: trackH / 2, fill: th.lead, alpha: grow });
+    });
+  }
+  const from = s.matchedMovies === s.totalMovies ? `all ${count(s.totalMovies, 'movie', 'movies')}` : `${fmt(s.matchedMovies)} of ${count(s.totalMovies, 'movie', 'movies')}`;
+  b.line(`Genres matched for ${from}`, box.x, noteTop, 'text', 600, noteSize, box.w, th.inkSoft, 'left', { alpha: cellsIn });
+}
+
 /** What the finale's first tile shows: the streak, the playback hours or the title count. */
 function thirdTile(s: SceneOf<'poster'>): { label: string; value: string } {
   if (s.third.label === 'day streak') return { label: 'Streak', value: `${s.third.value} days` };
@@ -983,7 +1234,7 @@ function settle(b: Builder, from: number) {
 }
 
 /** Families whose content stacks from the top rather than filling the card. */
-const SETTLED = new Set<SceneModel['family']>(['streak', 'day', 'series', 'ranking', 'top', 'poster']);
+const SETTLED = new Set<SceneModel['family']>(['streak', 'day', 'series', 'movies', 'ranking', 'top', 'poster']);
 
 export function layoutCard(input: LayoutInput): Drawing {
   const s = input.scene;
@@ -1008,6 +1259,8 @@ export function layoutCard(input: LayoutInput): Drawing {
     case 'day': day(b, s); break;
     case 'title': titleCard(b, s); break;
     case 'series': series(b, s); break;
+    case 'movies': movies(b, s); break;
+    case 'genre': genre(b, s); break;
     case 'ranking': ranking(b, s); break;
     case 'playback': playback(b, s); break;
     case 'top': top(b, s); break;
@@ -1024,6 +1277,8 @@ export function sceneDuration(scene: SceneModel): number {
     case 'poster':
       return 1300;
     case 'top':
+    case 'movies':
+    case 'genre':
       return 1100;
     case 'calendar':
     case 'months':

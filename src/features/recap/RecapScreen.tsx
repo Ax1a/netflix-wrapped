@@ -232,7 +232,7 @@ function RecapHome() {
         <h2 id="summary-title" ref={summaryHeading} tabIndex={-1} className={styles.h2}>
           All stats for {stats.year}
         </h2>
-        <TextSummary stats={stats} partial={partial} />
+        <TextSummary stats={stats} partial={partial} genres={recap.genres ?? null} />
         <HowWeCounted detailed={stats.kind === 'detailed'} />
       </section>
 

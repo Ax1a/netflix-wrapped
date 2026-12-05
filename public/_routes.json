@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/artwork", "/api/stats"],
+  "include": ["/api/artwork", "/api/genres", "/api/stats"],
   "exclude": []
 }

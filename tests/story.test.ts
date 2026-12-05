@@ -8,6 +8,7 @@ import { PRESETS, PRESET_ORDER, TEXT_FLOOR } from '@/rendering/presets';
 import { storyTheme } from '@/rendering/storyThemes';
 import { THEMES } from '@/rendering/tokens';
 import { WRAP_ORDER, WRAP_STYLES } from '@/rendering/wrap';
+import { SAMPLE_GENRES } from '@/features/import/sample';
 import { fixture, importText } from './helpers';
 
 // Rough stand-in for canvas measurement: average glyph width of 0.55 em.
@@ -49,7 +50,7 @@ const texts = (d: Drawing) => d.ops.filter((o): o is Extract<DrawOp, { op: 'text
 
 describe('layoutEpisode', () => {
   for (const [name, stats] of cases) {
-    const scenes = buildScenes(stats, { currentYear: 2026 }).filter((s) => s.family !== 'poster');
+    const scenes = buildScenes(stats, { currentYear: 2026, genres: SAMPLE_GENRES }).filter((s) => s.family !== 'poster');
     it(`${name}: every episode draws finite frames through its voice-over and reveal`, () => {
       for (const scene of scenes) {
         const theme = THEMES[storyTheme(scene)];
@@ -68,7 +69,8 @@ describe('layoutEpisode', () => {
   }
 
   it('opens on the narration, then settles on the episode card', () => {
-    const scenes = buildScenes(cases[0][1], { currentYear: 2026 });
+    const scenes = buildScenes(cases[0][1], { currentYear: 2026, genres: SAMPLE_GENRES });
+    expect(scenes.map((s) => s.family)).toContain('genre');
     for (const scene of scenes.filter((s) => s.family !== 'poster')) {
       const theme = THEMES[storyTheme(scene)];
       const lines = narrationFor(scene);

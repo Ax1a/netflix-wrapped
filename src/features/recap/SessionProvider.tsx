@@ -35,6 +35,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
                   validation: last.validation,
                   years: last.recap.years,
                   stats: last.recap.stats,
+                  genres: last.recap.genres ?? null,
                   cache: 'remembered',
                 }
               : null,

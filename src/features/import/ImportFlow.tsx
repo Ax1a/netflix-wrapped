@@ -68,8 +68,12 @@ export function ImportFlow({ navigateOnReady, samplePlaysHere = false }: { navig
             Reading your history
           </h2>
           <p className="muted">
-            {imp.source === 'sample' ? 'Loading the sample history with invented titles.' : `Reading ${imp.fileName} on this device.`}
-            {imp.rows > 0 ? ` ${fmt(imp.rows)} rows so far.` : ''}
+            {imp.genres
+              ? 'Matching your movies to their genres. Only movie titles are looked up.'
+              : imp.source === 'sample'
+                ? 'Loading the sample history with invented titles.'
+                : `Reading ${imp.fileName} on this device.`}
+            {!imp.genres && imp.rows > 0 ? ` ${fmt(imp.rows)} rows so far.` : ''}
           </p>
           <div className={styles.actions}>
             <button type="button" className="btn btn-ghost" onClick={cancelImport}>

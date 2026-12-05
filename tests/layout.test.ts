@@ -4,6 +4,7 @@ import { buildScenes } from '@/domain/story/buildScenes';
 import { layoutCard } from '@/rendering/layout';
 import { PRESETS, PRESET_ORDER, TEXT_FLOOR } from '@/rendering/presets';
 import { THEMES, THEME_ORDER } from '@/rendering/tokens';
+import { SAMPLE_GENRES } from '@/features/import/sample';
 import { fixture, importText } from './helpers';
 
 // Rough stand-in for canvas measurement: average glyph width of 0.55 em.
@@ -23,7 +24,7 @@ const cases = [
 
 describe('layoutCard', () => {
   for (const [name, stats] of cases) {
-    const scenes = buildScenes(stats, { currentYear: 2026 });
+    const scenes = buildScenes(stats, { currentYear: 2026, genres: SAMPLE_GENRES });
     it(`${name}: every chapter fits each preset, keeps the text floor and stays in the canvas`, () => {
       for (const scene of scenes) {
         for (const preset of PRESET_ORDER) {
@@ -39,6 +40,7 @@ describe('layoutCard', () => {
                 expect(op.y).toBeLessThanOrEqual(d.height);
                 if (hideTitles && scene.hidden) {
                   for (const t of stats.returningTitles) expect(op.text).not.toContain(t.title);
+                  for (const t of stats.movies) if (t.title.length > 3) expect(op.text).not.toContain(t.title);
                 }
               }
             }
