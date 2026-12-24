@@ -1,0 +1,128 @@
+/* Copy beside a dead-air screen; phones stack the screen on top, like the home billboard. */
+.missing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 80px);
+  min-height: min(82vh, 760px);
+  padding-top: var(--page-top);
+}
+
+/* An episode tile with nothing on it. Its lettering scales with the tile through container units. */
+.screen {
+  container-type: inline-size;
+  order: 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: radial-gradient(70% 90% at 50% 40%, var(--navy-2), var(--navy) 55%, var(--black));
+}
+
+.slate {
+  position: absolute;
+  top: 5%;
+  left: 3.5%;
+}
+
+.number {
+  font-family: var(--font-brand);
+  font-size: 48cqw;
+  line-height: 0.8;
+  letter-spacing: 0.02em;
+  color: var(--cream);
+}
+
+/* The wordmark's strip of amber tape, here holding a missing digit in place. */
+.taped {
+  position: relative;
+  display: inline-block;
+  color: transparent;
+  -webkit-text-stroke: 0.018em var(--cream);
+}
+
+.taped::after {
+  content: '';
+  position: absolute;
+  top: 40%;
+  left: -16%;
+  right: -16%;
+  height: 0.15em;
+  background: var(--amber);
+  transform: rotate(-14deg);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.caption {
+  position: absolute;
+  bottom: 6%;
+  font-size: clamp(0.8125rem, 3.2cqw, 1.125rem);
+}
+
+.copy {
+  display: grid;
+  justify-items: start;
+  gap: var(--stack);
+}
+
+.title {
+  font-family: var(--font-serif);
+  font-weight: 800;
+  font-size: clamp(2.6rem, 1.6rem + 3.6vw, 4.6rem);
+  line-height: 0.95;
+  letter-spacing: -0.015em;
+}
+
+.lede {
+  max-width: 46ch;
+  color: #e5e5e5;
+  font-size: clamp(1rem, 0.95rem + 0.3vw, 1.2rem);
+  line-height: 1.6;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .taped::after {
+    animation: tape 520ms var(--ease-out) 240ms backwards;
+    transform-origin: left center;
+  }
+}
+
+@keyframes tape {
+  from {
+    transform: rotate(-14deg) scaleX(0);
+  }
+}
+
+@media (max-width: 860px) {
+  .missing {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-height: 0;
+  }
+
+  .screen {
+    order: 0;
+    max-width: 560px;
+  }
+}
+
+/* Stacked buttons share one width, as they do on the home billboard. */
+@media (max-width: 480px) {
+  .actions {
+    width: 100%;
+  }
+
+  .actions :global(.btn) {
+    flex: 1 1 100%;
+  }
+}

@@ -7,13 +7,18 @@ import '@fontsource/space-mono/400.css';
 import '@fontsource/space-mono/700.css';
 import './globals.css';
 import { SessionProvider } from '@/features/recap/SessionProvider';
+import { PAGES, SITE_NAME, SITE_URL } from './seo';
 
+/**
+ * Defaults for every route, the 404 page included, so nothing page-specific belongs here: a canonical
+ * or an `index` rule set at this level would also apply to pages that must not have one.
+ */
 export const metadata: Metadata = {
-  title: 'Wrapflix · your Netflix year, wrapped',
-  description:
-    'Wrapflix turns your Netflix viewing-history CSV into a binge-worthy year-in-review story and shareable posters. An unofficial fan project: your file stays on your device.',
+  metadataBase: new URL(SITE_URL),
+  applicationName: SITE_NAME,
+  title: { default: PAGES.home.title, template: `%s · ${SITE_NAME}` },
+  description: PAGES.home.description,
   referrer: 'no-referrer',
-  robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {

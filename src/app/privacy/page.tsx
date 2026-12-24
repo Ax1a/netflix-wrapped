@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
 import styles from '../content.module.css';
+import { PAGES, pageMetadata } from '../seo';
 
-export const metadata: Metadata = { title: 'Privacy · Wrapflix' };
+export const metadata: Metadata = pageMetadata(PAGES.privacy);
 
 export default function PrivacyPage() {
   return (

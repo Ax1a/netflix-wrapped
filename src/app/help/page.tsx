@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteFooter, SiteHeader } from '@/components/SiteChrome';
 import styles from '../content.module.css';
+import { PAGES, pageMetadata } from '../seo';
 
-export const metadata: Metadata = { title: 'Get your viewing history · Wrapflix' };
+export const metadata: Metadata = pageMetadata(PAGES.help);
 
 export default function HelpPage() {
   return (
