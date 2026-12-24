@@ -1,0 +1,3 @@
+# Cloudflare Pages redirects .html addresses to the extensionless page. Google Search Console may not
+# follow that when it checks site ownership, so this file is served at its exact address instead.
+/googlef1301c9007fd2a5a.html /googlef1301c9007fd2a5a 200
